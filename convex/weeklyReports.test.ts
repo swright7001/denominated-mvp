@@ -310,7 +310,9 @@ test("delivery verifies Clerk and records the mocked provider result", async () 
           ],
         });
       if (url.includes("api.resend.com")) {
-        expect(JSON.parse(init?.body as string).to).toEqual([email]);
+        const message = JSON.parse(init?.body as string);
+        expect(message.to).toEqual([email]);
+        expect(message.reply_to).toBe("support@getdenominated.com");
         return Response.json({ id: "msg_scheduled" });
       }
       return Response.json({

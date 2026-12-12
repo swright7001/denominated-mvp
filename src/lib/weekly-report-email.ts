@@ -6,6 +6,7 @@ import {
   type CurrencyCode,
 } from "./currency";
 import { EDUCATIONAL_DISCLAIMER } from "./legal";
+import { publicSupportEmail } from "./support";
 import type { ScenarioInput } from "./types";
 
 type Env = Record<string, string | undefined>;
@@ -184,7 +185,9 @@ export async function sendWeeklyReportEmail({
         "Content-Type": "application/json",
         "Idempotency-Key": idempotencyKey,
       },
-      body: JSON.stringify({ from, to: [to], subject, html, text }),
+      body: JSON.stringify({
+        from, to: [to], reply_to: publicSupportEmail, subject, html, text,
+      }),
       signal: controller.signal,
     });
   } finally {

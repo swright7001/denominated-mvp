@@ -30,6 +30,10 @@ in flight.
    manual Preview delivery succeeded. Recheck the sender before activation.
    This does not prove scheduled or Production delivery. Preserve the apex
    MX records and existing Hard Money Hustlers sender.
+   Manual and scheduled reports set Reply-To to `support@getdenominated.com`.
+   Verify the header in the delivered email, then confirm an inbound reply
+   and an authenticated response from the public support identity separately.
+   The reporting subdomain is send-only, not a human support inbox.
 2. Create a Resend key restricted to sending from this domain. Store it securely
    as `RESEND_API_KEY`; use `Denominated <reports@reports.getdenominated.com>`
    for `DENOMINATED_EMAIL_FROM`.
