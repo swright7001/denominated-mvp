@@ -42,13 +42,17 @@ Production readiness validates provider values, not only their presence:
   delayed success. The signing secret is specific to the destination; use a
   separate shared sync secret between the live app and the live backend.
   Complete DEN-101 in the sandbox before activating any live product or price.
+  Inspect every account-level destination. A second app listening for the
+  same event types receives customer data even if it rejects the event.
+  Require approved isolation or explicitly authorized routing and verified
+  cross-product handling before opening checkout. Do not disable another
+  project's endpoint as part of this release.
 - Confirm $2.99 monthly, $29 yearly and $89 Lifetime in USD. Configure
   `DENOMINATED_PAID_LAUNCH_AT` in UTC to the second (YYYY-MM-DDTHH:mm:ssZ)
   for the actual paid opening. Set `STRIPE_FOUNDING_PROMOTION_CODE_ID` to the
   matching live FOUNDING30 ID with expiry exactly seven days later. Do not
   reuse sandbox timestamps, credentials, coupons or price IDs. Test $59 at
-  opening, $89 after expiry, and a stale quote. Supersede the old $7 test
-  instructions; obtain action-time approval for the actual total and refund.
+  opening, $89 after expiry, and a stale quote in the sandbox.
 - The canonical app, Convex, Clerk issuer, and support URLs must be public HTTPS
   URLs.
 - The legal effective date must be a real `YYYY-MM-DD` date, and the support
@@ -72,8 +76,13 @@ are complete. Preserve the existing Hard Money Hustlers sender.
 4. Deploy the paid branch to Preview and rerun auth, storage, checkout, webhook,
    entitlement, Billing Portal, cancellation, and failed-payment tests.
 5. Merge only after explicit paid-release approval.
-6. Enable Production checkout and run one controlled live transaction followed
-   by refund/reconciliation verification.
+6. Verify payment, cancellation and refund behavior with sandbox payment
+   methods. [Stripe prohibits live-mode testing with real payment details](https://docs.stripe.com/testing).
+   Never place a live test order or prearrange a purchase just to refund it.
+7. After explicit opening approval, monitor the first genuine customer order.
+   Match price, tax, receipt, signed webhook, persisted access and payout.
+   Reconcile any legitimate, separately authorized refund against the original
+   payment. Open items stay open until supported by actual evidence.
 
 Never copy test-mode Stripe price IDs, webhook secrets, or test Clerk/Convex
 credentials into Production.
@@ -84,3 +93,16 @@ Price's tax behavior, required registrations, customer-location collection,
 and the bookkeeping/reconciliation workflow. Current test-mode products and
 Prices must not be treated as classified merely because Stripe Tax is enabled
 in the Dashboard.
+
+## Reconciliation
+
+Monthly, the designated owner compares Stripe's itemized balance and payout
+reports with the approved USD destination and actual deposits. Separate Pro
+monthly and annual sales (subscription revenue) from Lifetime sales (Lifetime
+software revenue). Match invoice/payment IDs to product, billed interval,
+discount, tax, gross, fees, refunds, disputes and net. Account for pending
+funds and timing differences instead of forcing a match. Compare signed event
+receipts to account access; flag unfulfilled paid orders, duplicate renewals
+and refunds with unresolved access for manual review. Refunds do not by
+themselves prove that a subscription has stopped or an entitlement changed.
+Keep statements and customer details out of issue comments and Git.
