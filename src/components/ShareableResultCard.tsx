@@ -1,5 +1,5 @@
 import Image from "next/image";
-import { formatBTC } from "@/lib/calculations";
+import { bitcoinChange, duration, formatBTC } from "@/lib/calculations";
 import { formatCurrency, normalizeCurrencyCode } from "@/lib/currency";
 import { ScenarioInput, ScenarioResult } from "@/lib/types";
 
@@ -10,20 +10,17 @@ export function ShareableResultCard({
   scenario: ScenarioInput;
   result: ScenarioResult;
 }) {
-  const direction =
-    result.btcCostChangePercent < 0 ? "cheaper" : "more expensive";
   const currencyCode = normalizeCurrencyCode(scenario.currencyCode);
 
   return (
     <div className="min-w-0 overflow-hidden rounded-lg border border-[var(--accent-line)] bg-[var(--surface-card)]">
       <div className="relative min-h-[230px] p-4 sm:p-5">
         <Image
-          src="/brand/logo.png"
+          src="/brand/horizon.webp"
           alt=""
           fill
           sizes="480px"
-          className="object-cover opacity-18"
-          loading="eager"
+          className="share-landscape object-cover object-bottom opacity-30"
         />
         <div className="relative z-10">
           <div className="mb-8 flex min-w-0 items-center gap-3">
@@ -54,16 +51,15 @@ export function ShareableResultCard({
             <span className="copper-text">
               {formatBTC(result.futureItemCostBTC)} BTC
             </span>{" "}
-            in {scenario.years} years.
+            in {duration(scenario.years)}.
           </p>
           <p className="mt-5 text-base break-words text-[var(--accent-text)] sm:text-lg">
-            {Math.abs(result.btcCostChangePercent).toFixed(1)}% {direction} in
-            Bitcoin terms.
+            {bitcoinChange(result.btcCostChangePercent)} in Bitcoin terms.
           </p>
           <p className="mt-3 text-xs leading-5 text-[var(--text-muted)]">
             {formatCurrency(scenario.currentItemPriceUSD, currencyCode)} today ·{" "}
-            {formatCurrency(result.futureItemPriceUSD, currencyCode)} projected in{" "}
-            {scenario.years} years
+            {formatCurrency(result.futureItemPriceUSD, currencyCode)} projected
+            in {duration(scenario.years)}
           </p>
         </div>
       </div>

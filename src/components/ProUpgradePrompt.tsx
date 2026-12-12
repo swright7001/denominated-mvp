@@ -1,4 +1,4 @@
-import { Lock, Sparkles } from "lucide-react";
+import { Lock, Check } from "lucide-react";
 import type { ProConversionCopy } from "@/lib/pro-copy";
 import { TrackedLink } from "./TrackedLink";
 
@@ -31,19 +31,26 @@ export function ProUpgradePrompt({
         </div>
         <div className="min-w-0">
           <p className="eyebrow mb-3">{eyebrow}</p>
-          <h2 className="text-2xl font-medium text-[var(--text-primary)]">{title}</h2>
-          <p className="mt-3 text-sm leading-6 text-[var(--text-muted)]">{body}</p>
+          <h2 className="text-2xl font-medium text-[var(--text-primary)]">
+            {title}
+          </h2>
+          <p className="mt-3 text-sm leading-6 text-[var(--text-muted)]">
+            {body}
+          </p>
         </div>
       </div>
 
       {features.length > 0 ? (
-        <div className="mt-5 grid gap-3 sm:grid-cols-2">
+        <div className="mt-5 grid gap-3 border-y border-[var(--line)] py-5 sm:grid-cols-2">
           {features.map((feature) => (
             <div
               key={feature}
-              className="flex items-start gap-3 rounded-md border border-[var(--neutral-line-soft)] bg-[var(--surface-soft)] p-4 text-sm leading-6 text-[var(--text-secondary)]"
+              className="flex items-start gap-2 text-sm leading-6 text-[var(--text-secondary)]"
             >
-              <Sparkles className="mt-1 shrink-0 text-[var(--accent-text)]" size={15} />
+              <Check
+                className="mt-1 shrink-0 text-[var(--accent-text)]"
+                size={15}
+              />
               <span>{feature}</span>
             </div>
           ))}
@@ -72,7 +79,9 @@ export function ProUpgradePrompt({
           {secondaryCta}
         </TrackedLink>
       </div>
-      <p className="mt-4 text-xs leading-5 text-[var(--text-subtle)]">{footnote}</p>
+      <p className="mt-4 text-xs leading-5 text-[var(--text-subtle)]">
+        {footnote}
+      </p>
     </section>
   );
 }

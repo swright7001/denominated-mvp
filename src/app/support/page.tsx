@@ -21,7 +21,7 @@ export default function SupportPage() {
       <section className="container py-10 sm:py-14">
         <p className="eyebrow">Support</p>
         <h1 className="mt-3 max-w-3xl text-4xl font-medium text-[var(--text-primary)] sm:text-6xl">
-          Contact Denominated
+          Contact <em>Denominated</em>
         </h1>
         <p className="mt-5 max-w-2xl text-lg leading-8 text-[var(--text-muted)]">
           Choose the path that fits your question. Never send passwords,

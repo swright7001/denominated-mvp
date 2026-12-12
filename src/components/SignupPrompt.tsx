@@ -1,6 +1,6 @@
 "use client";
 
-import { FormEvent, useState } from "react";
+import { FormEvent, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { Check, Mail, X } from "lucide-react";
 import {
@@ -40,6 +40,15 @@ export function SignupPrompt({
   const [emailError, setEmailError] = useState("");
   const [signedUp, setSignedUp] = useState(false);
   const saveFirstScenarioCopy = getProConversionCopy("saveFirstScenario");
+
+  const dialog = useRef<HTMLDialogElement>(null);
+
+  useEffect(() => {
+    const node = dialog.current;
+    if (!isOpen || !node) return;
+    node.showModal();
+    return () => node.close();
+  }, [isOpen]);
 
   if (!isOpen) return null;
 
@@ -86,13 +95,15 @@ export function SignupPrompt({
   }
 
   return (
-    <div
-      className="fixed inset-0 z-50 grid place-items-center bg-[var(--surface-overlay)] px-4 py-6 backdrop-blur-sm"
+    <dialog
+      ref={dialog}
+      onCancel={continueWithoutAccount}
+      className="signup-dialog"
       role="dialog"
       aria-modal="true"
       aria-labelledby="signup-prompt-title"
     >
-      <div className="panel relative w-full max-w-lg overflow-hidden rounded-lg p-6 shadow-2xl sm:p-7">
+      <div className="panel relative w-full max-w-lg overflow-y-auto rounded-lg p-5 shadow-2xl sm:p-7">
         <button
           type="button"
           className="outline-button absolute right-4 top-4 grid h-9 w-9 place-items-center rounded-md text-[var(--accent-text)]"
@@ -238,6 +249,6 @@ export function SignupPrompt({
           </form>
         )}
       </div>
-    </div>
+    </dialog>
   );
 }

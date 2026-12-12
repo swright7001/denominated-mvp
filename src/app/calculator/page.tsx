@@ -3,12 +3,9 @@ import { auth } from "@clerk/nextjs/server";
 import { CalculatorExperience } from "@/components/CalculatorExperience";
 import { Layout } from "@/components/Layout";
 import { calculateScenario } from "@/lib/calculations";
-import { defaultScenario } from "@/lib/scenarios";
+import { scenarioEntry } from "@/lib/scenario-entry";
 import { shareImageAlt } from "@/lib/share-image";
-import {
-  parseScenarioSearchParams,
-  scenarioToShareImagePath,
-} from "@/lib/share-url";
+import { scenarioToShareImagePath } from "@/lib/share-url";
 import { absoluteUrl } from "@/lib/site";
 import { isClerkConfigured } from "@/lib/auth";
 import { isConvexConfigured } from "@/lib/convex";
@@ -21,10 +18,8 @@ type CalculatorPageProps = {
 export async function generateMetadata({
   searchParams,
 }: CalculatorPageProps): Promise<Metadata> {
-  const sharedScenario = parseScenarioSearchParams(
-    await searchParams,
-    defaultScenario,
-  );
+  const { input, shared } = scenarioEntry(await searchParams);
+  const sharedScenario = shared ? input : null;
   const title = sharedScenario
     ? `${sharedScenario.itemName} in Bitcoin Terms`
     : "Bitcoin Purchasing-Power Calculator";
@@ -71,18 +66,19 @@ export async function generateMetadata({
 export default async function CalculatorPage({
   searchParams,
 }: CalculatorPageProps) {
-  const sharedScenario = parseScenarioSearchParams(
-    await searchParams,
-    defaultScenario,
-  );
+  const { input, shared, custom } = scenarioEntry(await searchParams);
   const realAccountsEnabled = isClerkConfigured() && isConvexConfigured();
-  const isSignedIn = realAccountsEnabled ? Boolean((await auth()).userId) : false;
+  const isSignedIn = realAccountsEnabled
+    ? Boolean((await auth()).userId)
+    : false;
 
   return (
     <Layout>
       <CalculatorExperience
-        initialScenario={sharedScenario ?? defaultScenario}
-        hasSharedScenario={sharedScenario !== null}
+        key={JSON.stringify([input, shared])}
+        initialScenario={input}
+        hasSharedScenario={shared}
+        isCustom={custom}
         realAccountsEnabled={realAccountsEnabled}
         isSignedIn={isSignedIn}
         multiCurrencyEnabled={isMultiCurrencyEnabled()}

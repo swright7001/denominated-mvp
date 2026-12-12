@@ -1,3 +1,4 @@
+import { duration } from "@/lib/calculations";
 import { ScenarioInput } from "@/lib/types";
 import { normalizeCurrencyCode } from "@/lib/currency";
 import { EducationTooltip } from "./EducationTooltip";
@@ -18,7 +19,7 @@ export function AssumptionsPanel({ scenario }: { scenario: ScenarioInput }) {
         </div>
         <div>
           <dt className="muted">Time horizon</dt>
-          <dd className="text-[var(--text-primary)]">{scenario.years} years</dd>
+          <dd className="text-[var(--text-primary)]">{duration(scenario.years)}</dd>
         </div>
         <div>
           <dt className="muted">Purchase type</dt>

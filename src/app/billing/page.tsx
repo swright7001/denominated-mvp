@@ -102,11 +102,11 @@ export default function BillingPage() {
                         {check.details}
                       </p>
                       {check.missingEnvVars?.length ? (
-                        <p className="mt-3 break-words text-xs uppercase tracking-[0.12em] text-[var(--accent-text)]">
+                        <p className="mt-3 break-words text-xs font-medium text-[var(--accent-text)]">
                           Missing: {check.missingEnvVars.join(", ")}
                         </p>
                       ) : (
-                        <p className="mt-3 text-xs uppercase tracking-[0.12em] text-[var(--text-subtle)]">
+                        <p className="mt-3 text-xs font-medium text-[var(--text-subtle)]">
                           {check.status === "manual"
                             ? "Manual signoff required"
                             : "Configured"}

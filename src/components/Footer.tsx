@@ -17,6 +17,8 @@ export function Footer() {
         <div className="flex flex-wrap gap-4 text-sm text-[var(--text-secondary)] md:justify-end">
           <Link href="/calculator">Calculator</Link>
           <Link href="/examples">Examples</Link>
+          <Link href="/examples/price-history">Price history</Link>
+          <Link href="/watchlist">Watchlist</Link>
           <Link href="/dashboard">Dashboard</Link>
           <Link href="/walkthrough">Walkthrough</Link>
           <Link href="/plans">Plans</Link>

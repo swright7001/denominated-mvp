@@ -376,7 +376,7 @@ function AccountIcon({ icon }: { icon: React.ReactNode }) {
 function AccountMetric({ label, value }: { label: string; value: string }) {
   return (
     <div className="rounded-md border border-[var(--neutral-line-soft)] bg-[var(--surface-soft)] p-4">
-      <p className="text-xs uppercase tracking-[0.14em] text-[var(--text-muted)]">
+      <p className="text-xs font-medium text-[var(--text-muted)]">
         {label}
       </p>
       <p className="mt-2 text-2xl text-[var(--text-primary)]">{value}</p>
