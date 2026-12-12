@@ -32,6 +32,7 @@ function render(account: Parameters<typeof AccountBilling>[0]["account"]) {
 test("account explains loss of Pro access and links an existing customer to billing", () => {
   for (const [subscriptionStatus, title] of [
     ["past_due", "Payment needs attention"],
+    ["paused", "Pro access is paused"],
     ["canceled", "Pro subscription ended"],
   ] as const) {
     const markup = render({ planTier: "freeAccount", subscriptionStatus, stripeCustomerId: "test" });

@@ -45,8 +45,9 @@ Production readiness validates provider values, not only their presence:
   check](./convex-cutover.md). Never just rename a deployment or swap URLs.
 - Stripe must use a live secret key, three matching USD prices and a separate
   live webhook at `https://getdenominated.com/api/webhooks/stripe`. Configure
-  all [nine events](./stripe-checkout-plan.md#webhook-events), including
-  delayed success. The signing secret is specific to the destination; use a
+  all [eleven events](./stripe-checkout-plan.md#webhook-events), including
+  delayed success and subscription pause/resume. Verify each destination's
+  event list separately. The signing secret is specific to the destination; use a
   separate shared sync secret between the live app and the live backend.
   Complete DEN-101 in the sandbox before activating any live product or price.
   Inspect every account-level destination. A second app listening for the

@@ -21,6 +21,7 @@ import {
   verifiedCheckoutEmail,
 } from "@/lib/checkout";
 import { verifiedFoundingDiscount } from "@/lib/stripe-offer";
+import { needsRenewalReview } from "@/lib/stripe-renewal";
 import {
   getMissingPaidLaunchEnvVars,
   shouldBlockProductionPaidCheckout,
@@ -181,6 +182,12 @@ export async function POST(request: Request) {
       sub.status !== "canceled" && sub.status !== "incomplete_expired" &&
       sub.items.data.some(({ price }) =>
         [process.env.STRIPE_PRO_MONTHLY_PRICE_ID, process.env.STRIPE_PRO_ANNUAL_PRICE_ID].includes(price.id)));
+    if (lifetime && current.some(needsRenewalReview)) {
+      return NextResponse.json({
+        code: "SUBSCRIPTION_CHANGE_PENDING",
+        error: "Your Pro subscription has a pause or pending change. Review it in billing before switching to Lifetime.",
+      }, { status: 409 });
+    }
     if (current.length && (!lifetime || current.length > 1 ||
         current[0].id !== account.stripeSubscriptionId ||
         !["active", "trialing"].includes(current[0].status) ||

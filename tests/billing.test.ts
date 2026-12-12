@@ -330,6 +330,34 @@ test("late invoices cannot reactivate canceled plans or grant access for other p
   assert.equal(snapshot?.subscriptionStatus, "canceled");
 });
 
+test("portal pauses and resumes use the current linked subscription, not the event order", async () => {
+  const event = (type: string, status: string) => ({
+    type, id: "evt_portal",
+    data: { object: {
+      id: "sub_test", customer: "cus_test", status,
+      items: { data: [{ price: { id: "price_test" }, quantity: 1 }] },
+    } },
+  } as never);
+  for (const [type, reported, current] of [
+    ["customer.subscription.paused", "paused", "paused"],
+    ["customer.subscription.resumed", "active", "active"],
+    ["customer.subscription.paused", "paused", "active"],
+    ["customer.subscription.resumed", "active", "paused"],
+    ["customer.subscription.resumed", "active", "canceled"],
+    ["customer.subscription.updated", "active", "paused"],
+  ]) {
+    const snapshot = await resolveStripeBillingSnapshot(event(type, reported), stripeFixture(current), prices);
+    assert.equal(snapshot?.lastWebhookAction, "sync-subscription");
+    assert.equal(snapshot?.subscriptionStatus, current);
+    assert.equal(snapshot?.planTier, current === "active" ? "pro" : "freeAccount");
+    assert.equal(resolveBillingPlanTier({ ...snapshot, lifetimePurchasedAt: "2026-12-10" }), "lifetime");
+    assert.equal(await resolveStripeBillingSnapshot(event(type, reported),
+      stripeFixture(current, "price_other"), prices), null);
+  }
+  const scheduled = event("subscription_schedule.created", "active");
+  assert.equal(await resolveStripeBillingSnapshot(scheduled, stripeFixture(), prices), null);
+});
+
 test("Stripe subscription updates map status and period fields", () => {
   const snapshot = mapStripeEventToBillingSnapshot(
     {

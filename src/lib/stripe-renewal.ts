@@ -13,6 +13,15 @@ export function cancelsAtPeriodEnd(subscription: Stripe.Subscription) {
     (subscription.cancel_at != null && subscription.cancel_at === subscriptionPeriodEnd(subscription));
 }
 
+// A Portal pause creates a schedule before the subscription stops being active.
+// Direct cancellation must not compete with a scheduled change or resume.
+export function needsRenewalReview(subscription: Pick<Stripe.Subscription,
+  "schedule" | "pending_update" | "pause_collection" | "status"
+>) {
+  return Boolean(subscription.schedule || subscription.pending_update ||
+    subscription.pause_collection || subscription.status === "paused");
+}
+
 // A paid Lifetime owner keeps the remainder of Pro. Never forgive invoices,
 // create credits or cancel a subscription selected by email.
 export async function stopLifetimeRenewal(
@@ -33,6 +42,7 @@ export async function stopLifetimeRenewal(
   }
   if (cancelsAtPeriodEnd(current) || current.status === "canceled" ||
       current.status === "incomplete_expired") return;
+  if (needsRenewalReview(current)) throw new Error("Subscription renewal needs review");
   const updated = await subscriptions.update(current.id, {
     cancel_at_period_end: true,
     proration_behavior: "none",

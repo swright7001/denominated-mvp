@@ -160,6 +160,8 @@ Handle Stripe webhooks server-side and verify signatures with
 | `checkout.session.expired` | Release only the matching expired unpaid reservation. |
 | `customer.subscription.created` | Refresh the linked subscription. Unlinked events cannot authorize a purchase. |
 | `customer.subscription.updated` | Refresh status, current period end, cancellation flags and tier. |
+| `customer.subscription.paused` | Refresh the linked subscription; suspend Pro only when Stripe has actually paused it. |
+| `customer.subscription.resumed` | Refresh the linked subscription; do not grant access based on a resume date or a stale event. |
 | `customer.subscription.deleted` | Refresh status and preserve Lifetime ownership. |
 | `invoice.payment_succeeded` | Refresh the linked subscription, never grant from the invoice alone. |
 | `invoice.payment_failed` | Refresh the linked subscription; keep the free calculator available. |
@@ -175,6 +177,22 @@ Apply only linked updates, retaining one receipt per processed event ID in
 Convex. Duplicate deliveries do not reapply access. Investigate sync failures
 before replaying the original event. Keep webhook delivery active if new
 checkouts are paused.
+
+## Portal Pause And Lifetime
+
+The [Stripe customer portal](https://docs.stripe.com/customer-management/pause-subscriptions)
+can schedule a pause while the subscription is still active. Keep access until
+the status changes. A scheduled resume is not proof of payment. Consume the
+current subscription status, including on ordinary subscription updates.
+Do not change access from a schedule notification alone.
+
+Do not start or reopen Lifetime checkout while a subscription has a schedule,
+pause or pending update. The owner can review the change in Billing. If it
+appears after checkout opens, keep the paid Lifetime grant. A renewal conflict
+returns 503 for retry. Check the signed receipt, linked customer, subscription,
+schedule and next invoice before the next charge. Resolve the conflict with
+the customer before retrying the original event. Never silently release a
+schedule, force a resume or charge again. Confirm renewal is off in Stripe.
 
 ## Cancellation And Failed Payment Behavior
 

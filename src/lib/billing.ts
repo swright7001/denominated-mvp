@@ -234,6 +234,8 @@ export function mapStripeEventToBillingResult(
     }
     case "customer.subscription.created":
     case "customer.subscription.updated":
+    case "customer.subscription.paused":
+    case "customer.subscription.resumed":
     case "customer.subscription.deleted": {
       const subscription = event.data.object as Stripe.Subscription;
 
@@ -405,6 +407,8 @@ export function mapStripeEventToBillingSnapshot(
     }
     case "customer.subscription.created":
     case "customer.subscription.updated":
+    case "customer.subscription.paused":
+    case "customer.subscription.resumed":
     case "customer.subscription.deleted": {
       const subscription = event.data.object as Stripe.Subscription;
 

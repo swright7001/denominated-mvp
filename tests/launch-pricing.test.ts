@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import type Stripe from "stripe";
 import { checkoutPlans, formatPlanPrice, lifetimeOffer } from "../src/lib/checkout";
 import { verifiedFoundingDiscount } from "../src/lib/stripe-offer";
-import { stopLifetimeRenewal } from "../src/lib/stripe-renewal";
+import { needsRenewalReview, stopLifetimeRenewal } from "../src/lib/stripe-renewal";
 import { POST } from "../src/app/api/checkout/stripe/route";
 
 const launch = "2026-12-12T16:00:00Z";
@@ -65,6 +65,13 @@ test("only the specified one-time Lifetime coupon is applied to the matching pro
   assert.equal(await check({}, {}, { ...price, type: "recurring" }), null);
 });
 
+test("an upcoming Portal pause blocks Lifetime even while Pro is still active", () => {
+  const current = { status: "active", schedule: null, pause_collection: null, pending_update: null } as const;
+  assert.equal(needsRenewalReview(current), false);
+  assert.equal(needsRenewalReview({ ...current, schedule: "sub_sched_test" }), true);
+  assert.equal(needsRenewalReview({ ...current, status: "paused" }), true);
+});
+
 test("Lifetime stops only the linked Pro renewal, without prorations and with safe retries", async () => {
   const subscription = {
     id: "sub_test", customer: "cus_test", status: "active", livemode: false,
@@ -89,6 +96,12 @@ test("Lifetime stops only the linked Pro renewal, without prorations and with sa
     items: { data: [{ ...subscription.items.data[0], current_period_end: 1828630746 }] },
   });
   await stop({ status: "canceled" });
+  for (const conflict of [
+    { schedule: "sub_sched_test" }, { schedule: { id: "sub_sched_test" } },
+    { pending_update: {} }, { pause_collection: { behavior: "void" } }, { status: "paused" },
+  ]) {
+    await assert.rejects(stop(conflict), /renewal needs review/);
+  }
   for (const change of [{ customer: "other" }, { id: "other" }, { livemode: true }, { items: { data: [] } }]) {
     await assert.rejects(stop(change), /mismatch/);
   }
