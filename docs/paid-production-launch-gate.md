@@ -40,7 +40,8 @@ Production readiness validates provider values, not only their presence:
   to the same allowlist and tests. The free site
   currently uses a development-typed deployment. Treat it as live. Verify
   backup, migration, identity mapping, saved data counts, billing links and
-  rollback before switching. Never just rename a deployment or swap URLs.
+  rollback before switching. Follow the [DEN-142 write freeze and delta
+  check](./convex-cutover.md). Never just rename a deployment or swap URLs.
 - Stripe must use a live secret key, three matching USD prices and a separate
   live webhook at `https://getdenominated.com/api/webhooks/stripe`. Configure
   all [nine events](./stripe-checkout-plan.md#webhook-events), including
