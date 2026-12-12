@@ -8,8 +8,8 @@ import { useState, useSyncExternalStore } from "react";
 import { AccountStorageBoundary } from "./AccountStorageBoundary";
 import { api } from "../../convex/_generated/api";
 import { toConvexSavedScenarioInput } from "@/lib/convex-storage";
-import { getAccountPlanLabel, getPlanEntitlements, isProEntitled } from "@/lib/entitlements";
-import { BillingPortalButton } from "./BillingPortalButton";
+import { getAccountPlanLabel, getPlanEntitlements } from "@/lib/entitlements";
+import { AccountBilling } from "./AccountBilling";
 import {
   parseSavedScenarios,
   WATCHLIST_STORAGE_KEY,
@@ -238,15 +238,7 @@ function SignedInAccountExperience({ email }: { email: string }) {
             Run a Scenario
           </Link>
         </div>
-        {account && isProEntitled(account.planTier) ? (
-          <div className="mt-5 border-t border-[var(--neutral-line-soft)] pt-5">
-            <p className="text-sm leading-6 text-[var(--text-muted)]">
-              Manage your subscription, payment method, and invoices securely
-              through Stripe.
-            </p>
-            <BillingPortalButton />
-          </div>
-        ) : null}
+        {account ? <AccountBilling account={account} /> : null}
       </section>
     </AccountShell>
   );
