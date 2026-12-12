@@ -1,5 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { previewTarget } from "./fixtures/preview";
 import {
   billingTargetMatches,
   getMissingPaidLaunchEnvVars,
@@ -235,7 +236,7 @@ test("production billing requires the approved data target even with a productio
     assert.equal(billingTargetMatches({ ...env, ...badSale }), true);
   }
   assert.equal(billingTargetMatches({ ...env, DENOMINATED_ENABLE_PAID_CHECKOUT: "false" }), true);
-  assert.equal(billingTargetMatches({ VERCEL_ENV: "preview" }), true);
+  assert.equal(billingTargetMatches({ VERCEL_ENV: "preview" }), false);
 });
 
 test("paid preview readiness keeps checkout disabled until verification starts", () => {
@@ -300,7 +301,7 @@ test("paid preview provider setup is separate from manual preview verification",
 test("paid preview readiness summary separates missing providers from manual E2E", () => {
   const summary = getPaidPreviewReadinessSummary({
     VERCEL_ENV: "preview",
-    NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY: "pk_test_123",
+    NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY: previewTarget.NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY,
     CLERK_SECRET_KEY: "sk_test_123",
   });
 
@@ -321,13 +322,8 @@ test("paid preview readiness summary separates missing providers from manual E2E
 
 test("paid preview readiness summary reports provider-ready flag state", () => {
   const summary = getPaidPreviewReadinessSummary({
-    VERCEL_ENV: "preview",
+    ...previewTarget,
     DENOMINATED_ENABLE_PAID_CHECKOUT: "true",
-    NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY: "pk_test_123",
-    CLERK_SECRET_KEY: "sk_test_123",
-    CONVEX_DEPLOYMENT: "dev:denominated",
-    NEXT_PUBLIC_CONVEX_URL: "https://convex.test",
-    CLERK_JWT_ISSUER_DOMAIN: "https://clerk.test",
     STRIPE_SECRET_KEY: "sk_test_123",
     STRIPE_PRO_MONTHLY_PRICE_ID: "price_monthly",
     STRIPE_PRO_ANNUAL_PRICE_ID: "price_annual",
@@ -336,7 +332,6 @@ test("paid preview readiness summary reports provider-ready flag state", () => {
     DENOMINATED_STRIPE_WEBHOOK_SYNC_SECRET: "sync_123",
     RESEND_API_KEY: "re_123",
     DENOMINATED_EMAIL_FROM: "Denominated <onboarding@resend.dev>",
-    NEXT_PUBLIC_APP_URL: "https://preview.denominated.test",
   });
 
   assert.equal(summary.providerSetupReady, true);

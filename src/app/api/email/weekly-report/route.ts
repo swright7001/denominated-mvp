@@ -4,6 +4,7 @@ import { NextResponse } from "next/server";
 import { api } from "../../../../../convex/_generated/api";
 import type { Id } from "../../../../../convex/_generated/dataModel";
 import { normalizeEmail } from "@/lib/account";
+import { previewTargetErrors } from "@/lib/convex";
 import { getBTCPrice } from "@/lib/btc-price";
 import {
   normalizeCurrencyCode,
@@ -21,7 +22,7 @@ import { getErrorKind } from "@/lib/monitoring";
 export async function POST(request: Request) {
   const emailEnv = getWeeklyReportEmailEnv();
 
-  if (!emailEnv) {
+  if (!emailEnv || previewTargetErrors().length) {
     return NextResponse.json(
       {
         code: "EMAIL_NOT_CONFIGURED",

@@ -22,6 +22,17 @@ and Stripe webhooks are configured for Preview.
 Use only a verified isolated paid Preview. The default Preview may share the
 free site's live data (DEN-136). Check the actual Convex URL, deployment type,
 Clerk issuer, Stripe mode and return URL before any write.
+In Vercel Preview, accounts, saves, report delivery, billing and webhook
+handling require matching dev/preview deployment and cloud URL, test Clerk
+credentials for Denominated's development issuer, and the stable paid Preview
+app URL. Supply the same public values at build time and runtime.
+Both live databases are rejected even with a dev label. Readiness
+reports incorrect values as missing. This guards configuration, not the
+contents or expiration of a database. Verify its actual issuer, expiry,
+and empty or test-only contents separately. Never promote a Preview build.
+If QA expires or fails, restore the last verified isolated deployment only
+while its backend is available. Otherwise leave QA offline until a new
+isolated backend has been verified.
 Use `docs/paid-v2-provider-setup-worksheet.md` to identify where each value
 comes from and what shape it should have.
 

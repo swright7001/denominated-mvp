@@ -16,7 +16,7 @@ import {
   checkoutPlans, formatPlanPrice, foundingCode, foundingDiscount,
   isPaidCheckoutEnabled, lifetimeOffer, type CheckoutPlanId,
 } from "@/lib/checkout";
-import { shouldBlockProductionPaidCheckout } from "@/lib/production-readiness";
+import { billingTargetMatches, shouldBlockProductionPaidCheckout } from "@/lib/production-readiness";
 import { planEntitlements } from "@/lib/entitlements";
 import { absoluteUrl } from "@/lib/site";
 
@@ -202,7 +202,7 @@ const features = [
 export default async function PlansPage() {
   await connection();
   const offer = lifetimeOffer();
-  const enabled = isPaidCheckoutEnabled() && !shouldBlockProductionPaidCheckout();
+  const enabled = isPaidCheckoutEnabled() && billingTargetMatches() && !shouldBlockProductionPaidCheckout();
   const offerEnd = enabled && offer.ends && process.env.STRIPE_FOUNDING_PROMOTION_CODE_ID
     ? new Date(offer.ends).toLocaleString("en-US", {
         timeZone: "America/New_York", month: "short", day: "numeric", year: "numeric",

@@ -1,4 +1,5 @@
 import { checkoutPlans, paidLaunchWindow } from "./checkout";
+import { previewTargetErrors } from "./convex";
 import { absoluteUrl, siteConfig } from "./site";
 import { getSupportContact } from "./support";
 
@@ -209,6 +210,7 @@ function getProviderEnvChecks(
   env: Env,
   mode: "preview" | "production" = "preview",
 ): ReadinessCheck[] {
+  const targetErrors = mode === "preview" ? previewTargetErrors(env) : [];
   return requiredLaunchEnvGroups.map((group) => {
     const missingEnvVars = group.envVars.filter((key) => {
       const value = env[key]?.trim();
@@ -218,7 +220,7 @@ function getProviderEnvChecks(
       }
 
       if (mode === "preview") {
-        return false;
+        return targetErrors.includes(key) || (key === "STRIPE_SECRET_KEY" && !value.startsWith("sk_test_"));
       }
 
       return value !== env[key] || !isValidProductionProviderValue(key, value, env);
@@ -272,7 +274,7 @@ function isValidProductionProviderValue(key: string, value: string, env: Env) {
 
 // Keep fulfillment and customer self-service working when purchases are paused.
 export function billingTargetMatches(env: Env = process.env) {
-  if (env.VERCEL_ENV !== "production") return true;
+  if (env.VERCEL_ENV !== "production") return !previewTargetErrors(env).length;
   return ["CONVEX_DEPLOYMENT", "NEXT_PUBLIC_CONVEX_URL", "CLERK_JWT_ISSUER_DOMAIN", "NEXT_PUBLIC_APP_URL"]
     .every((key) => isValidProductionProviderValue(key, env[key] ?? "", env));
 }
