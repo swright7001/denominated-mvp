@@ -42,6 +42,10 @@ const sections = [
     body: "Stripe handles payment details. Denominated stores billing identifiers and entitlement status needed to provide paid access, but does not store raw card numbers or card security codes.",
   },
   {
+    title: "Support Email",
+    body: "When you contact support, Spaceship forwards your message to our Gmail inbox. We use SMTP2GO to send replies. These services process your email address, message and delivery details. Please leave passwords, verification codes and payment card details out of support emails.",
+  },
+  {
     title: "Email And Analytics",
     body: "You can opt out of optional educational and report emails. Required account, billing, security, and service messages may still be sent. Product analytics are used to understand performance and usage; Denominated does not enable session replay by default.",
   },

@@ -58,6 +58,24 @@ in flight.
    deployment, real send, or paid-checkout activation is implied by a passing
    local test or development deployment.
 
+## Support replies
+
+Reports use the sending subdomain and set Reply-To to
+`support@getdenominated.com`. Spaceship forwards that public address to
+Gmail. Reply as Denominated through the dedicated SMTP2GO user (TLS, port
+587). Keep "Reply from the same address the message was sent to" selected
+and check From before sending. Do not publish the forwarding destination,
+use the forwarding MX as a relay, or reuse report credentials.
+
+Shawn Wright owns delivery monitoring, access, cancellation and plan
+review. SMTP2GO Free has no paid renewal. The support user is capped at
+50 messages/day within the free plan's 200/day and 1,000/month limits.
+Check [current limits](https://support.smtp2go.com/hc/en-gb/articles/223087947-Free-Plan)
+before changing volume. After a DNS or credential change, verify a reply
+round trip with an authorized mailbox. Inspect original headers for the
+public From, aligned DKIM, SPF and private-address leaks. Do not mistake
+a provider receipt alone for inbox delivery.
+
 ## Verification
 
 `npm test` runs the existing unit suite and Convex integration tests. Convex
