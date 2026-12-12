@@ -12,6 +12,7 @@ import {
   TrendingDown,
   TrendingUp,
 } from "lucide-react";
+import { AccountStorageBoundary } from "./AccountStorageBoundary";
 import { api } from "../../convex/_generated/api";
 import type { Doc } from "../../convex/_generated/dataModel";
 import {
@@ -120,7 +121,7 @@ function LocalRecurringDashboard() {
         <div>
           <p className="eyebrow">Dashboard</p>
           <h1 className="mt-3 text-4xl font-medium text-[var(--text-primary)] md:text-6xl">
-            Your purchasing-power home base
+            Your <em>purchasing power</em>
           </h1>
           <p className="mt-4 max-w-2xl text-lg leading-8 text-[var(--text-muted)]">
             Track saved expenses, review today&apos;s BTC-term movement, and
@@ -199,9 +200,11 @@ function AccountRecurringDashboard() {
   }
 
   return (
-    <SignedInAccountRecurringDashboard
-      email={user.primaryEmailAddress?.emailAddress ?? ""}
-    />
+    <AccountStorageBoundary loading={<DashboardLoadingState />}>
+      <SignedInAccountRecurringDashboard
+        email={user.primaryEmailAddress?.emailAddress ?? ""}
+      />
+    </AccountStorageBoundary>
   );
 }
 
@@ -250,7 +253,7 @@ function SignedInAccountRecurringDashboard({ email }: { email: string }) {
         <div>
           <p className="eyebrow">Account dashboard</p>
           <h1 className="mt-3 text-4xl font-medium text-[var(--text-primary)] md:text-6xl">
-            Your purchasing-power home base
+            Your <em>purchasing power</em>
           </h1>
           <p className="mt-4 max-w-2xl text-lg leading-8 text-[var(--text-muted)]">
             Track saved expenses from your Denominated account, review
@@ -424,7 +427,7 @@ function RecentScenarioChanges({ impacts }: { impacts: ScenarioImpact[] }) {
             <p className="mt-2 text-sm leading-6 text-[var(--text-muted)]">
               {buildSavedScenarioImpactCopy(impact)}
             </p>
-            <p className="mt-2 text-xs uppercase tracking-[0.14em] text-[var(--text-subtle)]">
+            <p className="mt-2 text-xs font-medium text-[var(--text-subtle)]">
               {formatBTC(impact.priorBTCCost)} BTC baseline to{" "}
               {formatBTC(impact.currentBTCCost)} BTC today
             </p>

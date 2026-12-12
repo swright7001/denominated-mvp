@@ -1,6 +1,5 @@
 import { v, type Infer } from "convex/values";
-import { mutation, type MutationCtx } from "./_generated/server";
-import type { Id } from "./_generated/dataModel";
+import { mutation } from "./_generated/server";
 import { planTierValidator, subscriptionStatusValidator } from "./schema";
 
 const billingSnapshotFields = {
@@ -36,59 +35,60 @@ export const syncFromStripeWebhook = mutation({
   handler: async (ctx, args) => {
     assertWebhookSyncSecret(args.syncSecret);
 
-    if (
-      !args.snapshot.convexAccountId &&
-      !args.snapshot.stripeCustomerId &&
-      !args.snapshot.email
-    ) {
-      throw new Error(
-        "Stripe billing snapshot requires an account ID, customer ID, or email.",
-      );
-    }
-
-    const now = Date.now();
-    const existingByEvent = await ctx.db
+    const { snapshot } = args;
+    const existing = await ctx.db
       .query("billingSnapshots")
-      .withIndex("by_stripeEventId", (q) =>
-        q.eq("stripeEventId", args.snapshot.stripeEventId),
-      )
+      .withIndex("by_stripeEventId", (q) => q.eq("stripeEventId", snapshot.stripeEventId))
       .unique();
-
-    if (existingByEvent) {
+    if (existing) {
       return {
-        billingSnapshotId: existingByEvent._id,
-        accountId: await patchMatchingAccount(ctx, args.snapshot, now),
+        billingSnapshotId: existing._id,
+        accountId: existing.convexAccountId,
         duplicate: true,
       };
     }
 
-    const existingSnapshot = await findExistingBillingSnapshot(
-      ctx,
-      args.snapshot.convexAccountId,
-      args.snapshot.stripeCustomerId,
-      args.snapshot.email,
-    );
+    const { stripeCustomerId, convexAccountId } = snapshot;
+    if (!stripeCustomerId) return null;
+    const linked = await ctx.db
+      .query("accounts")
+      .withIndex("by_stripeCustomerId", (q) => q.eq("stripeCustomerId", stripeCustomerId))
+      .unique();
+    const checkout = snapshot.stripeEventType === "checkout.session.completed" ||
+      snapshot.stripeEventType === "checkout.session.async_payment_succeeded";
 
-    const billingSnapshotId = existingSnapshot
-      ? existingSnapshot._id
-      : await ctx.db.insert("billingSnapshots", {
-          ...args.snapshot,
-          createdAt: now,
-          updatedAt: now,
-        });
-
-    if (existingSnapshot) {
-      await ctx.db.patch(existingSnapshot._id, {
-        ...args.snapshot,
-        updatedAt: now,
-      });
+    // Only a paid checkout can establish a link. Emails are not account identifiers.
+    let account = linked;
+    if (checkout) {
+      if (!convexAccountId) return null;
+      account = await ctx.db.get(convexAccountId);
+      if (
+        !account || (linked && linked._id !== account._id) ||
+        (account.stripeCustomerId && account.stripeCustomerId !== stripeCustomerId)
+      ) throw new Error("Stripe checkout account mismatch.");
+      if (
+        account.stripeSubscriptionId && snapshot.stripeSubscriptionId &&
+        account.stripeSubscriptionId !== snapshot.stripeSubscriptionId &&
+        snapshot.planTier !== "pro"
+      ) return null;
+    } else if (
+      !account || !snapshot.stripeSubscriptionId ||
+      account.stripeSubscriptionId !== snapshot.stripeSubscriptionId
+    ) {
+      return null;
     }
 
-    return {
-      billingSnapshotId,
-      accountId: await patchMatchingAccount(ctx, args.snapshot, now),
-      duplicate: false,
-    };
+    // Keep an immutable receipt per event, even after a newer update is received.
+    const now = Date.now();
+    const billingSnapshotId = await ctx.db.insert("billingSnapshots", {
+      ...snapshot,
+      email: undefined,
+      convexAccountId: account._id,
+      createdAt: now,
+      updatedAt: now,
+    });
+    await ctx.db.patch(account._id, buildAccountBillingPatch(account, snapshot, now));
+    return { billingSnapshotId, accountId: account._id, duplicate: false };
   },
 });
 
@@ -106,63 +106,6 @@ function assertWebhookSyncSecret(syncSecret: string) {
   }
 }
 
-async function findExistingBillingSnapshot(
-  ctx: MutationCtx,
-  convexAccountId: Id<"accounts"> | undefined,
-  stripeCustomerId: string | undefined,
-  email: string | undefined,
-) {
-  if (convexAccountId) {
-    const byAccount = await ctx.db
-      .query("billingSnapshots")
-      .withIndex("by_convexAccountId", (q) =>
-        q.eq("convexAccountId", convexAccountId),
-      )
-      .unique();
-
-    if (byAccount) return byAccount;
-  }
-
-  if (stripeCustomerId) {
-    const byCustomer = await ctx.db
-      .query("billingSnapshots")
-      .withIndex("by_stripeCustomerId", (q) =>
-        q.eq("stripeCustomerId", stripeCustomerId),
-      )
-      .unique();
-
-    if (byCustomer) return byCustomer;
-  }
-
-  if (!email) return null;
-
-  return await ctx.db
-    .query("billingSnapshots")
-    .withIndex("by_email", (q) => q.eq("email", email))
-    .unique();
-}
-
-async function patchMatchingAccount(
-  ctx: MutationCtx,
-  snapshot: BillingWebhookSnapshot,
-  now: number,
-) {
-  const account = await findMatchingAccount(
-    ctx,
-    snapshot.convexAccountId,
-    snapshot.stripeCustomerId,
-    snapshot.email,
-  );
-
-  if (!account) {
-    return null;
-  }
-
-  await ctx.db.patch(account._id, buildAccountBillingPatch(account, snapshot, now));
-
-  return account._id;
-}
-
 export function buildAccountBillingPatch(
   account: BillingAccountState,
   snapshot: BillingWebhookSnapshot,
@@ -175,46 +118,16 @@ export function buildAccountBillingPatch(
   return {
     planTier: ownsLifetime ? "lifetime" : snapshot.planTier,
     stripeCustomerId: snapshot.stripeCustomerId ?? account.stripeCustomerId,
-    stripeSubscriptionId: snapshot.stripeSubscriptionId,
     stripePriceId: snapshot.stripePriceId,
-    subscriptionStatus: snapshot.subscriptionStatus,
-    currentPeriodEnd: snapshot.currentPeriodEnd,
-    cancelAtPeriodEnd: snapshot.cancelAtPeriodEnd,
+    // Lifetime does not itself cancel or replace an existing Stripe subscription.
+    ...(snapshot.stripeSubscriptionId ? {
+      stripeSubscriptionId: snapshot.stripeSubscriptionId,
+      subscriptionStatus: snapshot.subscriptionStatus,
+      currentPeriodEnd: snapshot.currentPeriodEnd,
+      cancelAtPeriodEnd: snapshot.cancelAtPeriodEnd,
+    } : {}),
     lifetimePurchasedAt,
     billingUpdatedAt: snapshot.billingUpdatedAt,
     updatedAt: now,
   };
-}
-
-async function findMatchingAccount(
-  ctx: MutationCtx,
-  convexAccountId: Id<"accounts"> | undefined,
-  stripeCustomerId: string | undefined,
-  email: string | undefined,
-) {
-  if (convexAccountId) {
-    const byId = await ctx.db.get(convexAccountId);
-
-    if (byId) return byId;
-  }
-
-  if (stripeCustomerId) {
-    const byCustomer = await ctx.db
-      .query("accounts")
-      .withIndex("by_stripeCustomerId", (q) =>
-        q.eq("stripeCustomerId", stripeCustomerId),
-      )
-      .take(2);
-
-    if (byCustomer.length === 1) return byCustomer[0];
-  }
-
-  if (!email) return null;
-
-  const byEmail = await ctx.db
-    .query("accounts")
-    .withIndex("by_email", (q) => q.eq("email", email))
-    .take(2);
-
-  return byEmail.length === 1 ? byEmail[0] : null;
 }

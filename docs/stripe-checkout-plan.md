@@ -144,17 +144,25 @@ Handle Stripe webhooks server-side and verify signatures with
 
 | Event | Behavior |
 | --- | --- |
-| `checkout.session.completed` | Link customer to user; grant Pro or Lifetime based on mode/price metadata |
-| `customer.subscription.created` | Store subscription ID, status, price, and period end |
-| `customer.subscription.updated` | Update status, current period end, cancellation flags, and tier |
-| `customer.subscription.deleted` | Remove Pro entitlement unless user owns Lifetime |
-| `invoice.payment_succeeded` | Keep Pro active and update billing timestamp |
-| `invoice.payment_failed` | Mark subscription payment issue; optionally start grace period |
+| `checkout.session.completed` | Link a paid checkout to its verified account. Ignore unpaid completions. |
+| `checkout.session.async_payment_succeeded` | Apply the same checks after delayed settlement. |
+| `customer.subscription.created` | Refresh the linked subscription. Unlinked events cannot authorize a purchase. |
+| `customer.subscription.updated` | Refresh status, current period end, cancellation flags and tier. |
+| `customer.subscription.deleted` | Refresh status and preserve Lifetime ownership. |
+| `invoice.payment_succeeded` | Refresh the linked subscription, never grant from the invoice alone. |
+| `invoice.payment_failed` | Refresh the linked subscription; keep the free calculator available. |
 
-For Lifetime, `checkout.session.completed` should be enough to grant access,
-but storing the related PaymentIntent and invoice data is useful for support.
-Checkout webhooks should match the Convex account id from Stripe metadata first,
-then fall back to Stripe customer id and email.
+Require [paid status](https://docs.stripe.com/api/checkout/sessions/object)
+and matching mode, configured plan, price and account reference. For Lifetime
+verify one actual line item and a Stripe customer. A failed delayed payment
+does not grant access. Never link accounts by email or by the return URL.
+
+[Stripe event ordering](https://docs.stripe.com/webhooks#event-ordering) is
+not guaranteed. Re-read the current subscription on Pro and invoice events.
+Apply only linked updates, retaining one receipt per processed event ID in
+Convex. Duplicate deliveries do not reapply access. Investigate sync failures
+before replaying the original event. Keep webhook delivery active if new
+checkouts are paused.
 
 ## Cancellation And Failed Payment Behavior
 

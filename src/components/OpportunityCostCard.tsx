@@ -1,4 +1,4 @@
-import { formatBTC } from "@/lib/calculations";
+import { duration, formatBTC } from "@/lib/calculations";
 import { formatCurrency, normalizeCurrencyCode } from "@/lib/currency";
 import { ScenarioInput, ScenarioResult } from "@/lib/types";
 
@@ -24,7 +24,7 @@ export function OpportunityCostCard({
         <span className="copper-text">
           {formatCurrency(todayBtcFutureValue, currencyCode)}
         </span> in{" "}
-        {scenario.years} years.
+        {duration(scenario.years)}.
       </p>
     </section>
   );

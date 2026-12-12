@@ -5,6 +5,7 @@ import { useMutation, useQuery } from "convex/react";
 import Link from "next/link";
 import { useMemo, useState, useSyncExternalStore } from "react";
 import { ArrowRight, BookmarkPlus, Pencil, RotateCcw, Trash2 } from "lucide-react";
+import { AccountStorageBoundary } from "./AccountStorageBoundary";
 import { api } from "../../convex/_generated/api";
 import type { Doc, Id } from "../../convex/_generated/dataModel";
 import { formatBTC } from "@/lib/calculations";
@@ -91,7 +92,7 @@ function LocalWatchlistExperience() {
         <div>
           <p className="eyebrow">Watchlist</p>
           <h1 className="mt-3 text-4xl font-medium text-[var(--text-primary)] md:text-6xl">
-            Saved purchasing-power goals
+            Your <em>saved goals</em>
           </h1>
           <p className="mt-4 max-w-2xl text-lg leading-8 text-[var(--text-muted)]">
             Keep the expenses you care about in one place. This local-first
@@ -152,7 +153,11 @@ function AccountWatchlistExperience() {
     return <WatchlistSignInState />;
   }
 
-  return <SignedInAccountWatchlistExperience />;
+  return (
+    <AccountStorageBoundary loading={<WatchlistLoadingState />}>
+      <SignedInAccountWatchlistExperience />
+    </AccountStorageBoundary>
+  );
 }
 
 function SignedInAccountWatchlistExperience() {
@@ -188,7 +193,7 @@ function SignedInAccountWatchlistExperience() {
         <div>
           <p className="eyebrow">Account watchlist</p>
           <h1 className="mt-3 text-4xl font-medium text-[var(--text-primary)] md:text-6xl">
-            Saved purchasing-power goals
+            Your <em>saved goals</em>
           </h1>
           <p className="mt-4 max-w-2xl text-lg leading-8 text-[var(--text-muted)]">
             Your signed-in watchlist is tied to your Denominated account and
@@ -417,7 +422,7 @@ function WatchlistCard({
           </span>{" "}
           from the saved baseline.
         </p>
-        <p className="mt-3 text-xs uppercase tracking-[0.14em] text-[var(--text-subtle)]">
+        <p className="mt-3 text-xs font-medium text-[var(--text-subtle)]">
           Compared with {formatCurrency(impact.priorBTCPriceUSD, currencyCode)} BTC on {savedDate};
           current comparison uses {formatCurrency(impact.currentBTCPriceUSD, currencyCode)} BTC.
         </p>
@@ -449,7 +454,7 @@ function WatchlistCard({
 function WatchlistMetric({ label, value }: { label: string; value: string }) {
   return (
     <div className="rounded-md border border-[var(--neutral-line-soft)] bg-[var(--surface-soft)] p-4">
-      <dt className="text-xs uppercase tracking-[0.14em] text-[var(--text-muted)]">
+      <dt className="text-xs font-medium text-[var(--text-muted)]">
         {label}
       </dt>
       <dd className="mt-2 text-xl text-[var(--text-primary)]">{value}</dd>

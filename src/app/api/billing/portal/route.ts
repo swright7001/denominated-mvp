@@ -10,7 +10,7 @@ import {
   isBillingPortalLocalTestRequest,
 } from "@/lib/billing";
 import { resolveRequestAppOrigin } from "@/lib/site";
-import { createStripeClient } from "@/lib/stripe";
+import { createStripeClient, stripeKeyMatchesEnvironment } from "@/lib/stripe";
 import type Stripe from "stripe";
 
 export async function POST(request: Request) {
@@ -22,7 +22,7 @@ export async function POST(request: Request) {
       ? normalizeEmail(payload.accountEmail)
       : "";
 
-  if (!process.env.STRIPE_SECRET_KEY) {
+  if (!process.env.STRIPE_SECRET_KEY || !stripeKeyMatchesEnvironment()) {
     return NextResponse.json(
       {
         code: "STRIPE_NOT_CONFIGURED",
@@ -36,7 +36,8 @@ export async function POST(request: Request) {
   const stripe = createStripeClient(process.env.STRIPE_SECRET_KEY);
   const origin = resolveRequestAppOrigin({ requestUrl: request.url });
 
-  if (isBillingPortalLocalTestRequest({ requestUrl: request.url })) {
+  if (process.env.VERCEL_ENV !== "production" &&
+      isBillingPortalLocalTestRequest({ requestUrl: request.url })) {
     if (!isValidEmail(accountEmail)) {
       return NextResponse.json(
         {

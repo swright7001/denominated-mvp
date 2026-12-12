@@ -26,12 +26,10 @@ in flight.
 
 ## Activation
 
-1. Verify `reports.getdenominated.com` in Resend. The domain was added on
-   September 5, 2026; DNS verification is still pending. The authoritative DNS
-   is Spaceship (`launch1.spaceship.net`, `launch2.spaceship.net`). Use the
-   records currently shown in Resend: DKIM TXT at `resend._domainkey.reports`,
-   and sending CNAMEs at `rsend.reports` and `send.reports`. Do not change the
-   apex MX records or the existing `hardmoneyhustlers.com` sender.
+1. The reporting subdomain `reports.getdenominated.com` was verified and a
+   manual Preview delivery succeeded. Recheck the sender before activation.
+   This does not prove scheduled or Production delivery. Preserve the apex
+   MX records and existing Hard Money Hustlers sender.
 2. Create a Resend key restricted to sending from this domain. Store it securely
    as `RESEND_API_KEY`; use `Denominated <reports@reports.getdenominated.com>`
    for `DENOMINATED_EMAIL_FROM`.
@@ -60,6 +58,7 @@ in flight.
 tests mock Clerk, market data, and Resend; no real messages are sent. They cover
 explicit consent, cross-account recipient verification, stale attempts, manual
 and scheduled deduplication, cancellation, downgrade, batch limits, and disabled
-operation. `npx tsc --noEmit`, lint, build, and `npx convex dev --once` verify
-types and deployment compatibility. Development deployment is
-`strong-sandpiper-314`; its recurring flag remains unset.
+operation. Use `npx tsc --noEmit`, lint and build for local verification.
+Do not run an implicit Convex development deployment: the development-typed
+backend serving the free site contains live user data. Verify a separate,
+isolated QA deployment before any scheduling test.

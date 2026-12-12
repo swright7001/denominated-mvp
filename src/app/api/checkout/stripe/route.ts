@@ -2,24 +2,27 @@ import { auth, currentUser } from "@clerk/nextjs/server";
 import { fetchMutation, fetchQuery } from "convex/nextjs";
 import { NextResponse } from "next/server";
 import { api } from "../../../../../convex/_generated/api";
-import { isValidEmail, normalizeEmail } from "@/lib/account";
+import { normalizeEmail } from "@/lib/account";
 import { isClerkConfigured } from "@/lib/auth";
 import {
   getCheckoutAccountConflict,
+  getCheckoutCustomer,
   getCheckoutPlan,
   getCheckoutPriceId,
   getMissingAuthenticatedCheckoutEnvVars,
   getStripeTaxCheckoutConfig,
   isPaidCheckoutEnabled,
+  matchesCheckoutPrice,
   paidCheckoutEnabledEnvVar,
   parseCheckoutPlanId,
+  verifiedCheckoutEmail,
 } from "@/lib/checkout";
 import {
   getMissingPaidLaunchEnvVars,
   shouldBlockProductionPaidCheckout,
 } from "@/lib/production-readiness";
 import { resolveRequestAppOrigin } from "@/lib/site";
-import { createStripeClient } from "@/lib/stripe";
+import { createStripeClient, stripeKeyMatchesEnvironment } from "@/lib/stripe";
 
 export async function POST(request: Request) {
   if (!isPaidCheckoutEnabled()) {
@@ -63,7 +66,7 @@ export async function POST(request: Request) {
   const plan = getCheckoutPlan(planId);
   const missingEnvVars = getMissingAuthenticatedCheckoutEnvVars(plan);
 
-  if (!isClerkConfigured() || missingEnvVars.length > 0) {
+  if (!isClerkConfigured() || missingEnvVars.length > 0 || !stripeKeyMatchesEnvironment()) {
     return NextResponse.json(
       {
         code: "CHECKOUT_AUTH_NOT_CONFIGURED",
@@ -103,14 +106,21 @@ export async function POST(request: Request) {
   }
 
   const clerkUser = await currentUser();
-  const userEmail = normalizeEmail(
-    clerkUser?.primaryEmailAddress?.emailAddress ?? "",
-  );
+  const accountEmail = verifiedCheckoutEmail(clerkUser?.primaryEmailAddress);
+  if (!accountEmail || clerkUser?.id !== userId) {
+    return NextResponse.json(
+      {
+        code: "ACCOUNT_EMAIL_REQUIRED",
+        error: "Verify your primary account email before starting checkout.",
+      },
+      { status: 409 },
+    );
+  }
 
   try {
     await fetchMutation(
       api.accounts.ensureViewerAccount,
-      { email: isValidEmail(userEmail) ? userEmail : undefined },
+      { email: accountEmail },
       { token },
     );
   } catch {
@@ -125,49 +135,45 @@ export async function POST(request: Request) {
     return accountLookupFailure();
   }
 
-  const accountEmail = normalizeEmail(account?.email ?? userEmail);
+  if (!account || normalizeEmail(account.email ?? "") !== accountEmail) {
+    return accountLookupFailure();
+  }
   const checkoutConflict = getCheckoutAccountConflict(plan, account);
 
   if (checkoutConflict) {
     return NextResponse.json(checkoutConflict, { status: 409 });
   }
 
-  if (!isValidEmail(accountEmail)) {
-    return NextResponse.json(
-      {
-        code: "ACCOUNT_EMAIL_REQUIRED",
-        error: "Add an email address to your account before starting checkout.",
-      },
-      { status: 401 },
-    );
-  }
-
   const stripe = createStripeClient(process.env.STRIPE_SECRET_KEY!);
   const origin = resolveRequestAppOrigin({ requestUrl: request.url });
   const priceId = getCheckoutPriceId(plan);
-  const customerId = account?.stripeCustomerId;
-  const taxCheckoutConfig = getStripeTaxCheckoutConfig(plan, customerId);
+  const price = await stripe.prices.retrieve(priceId).catch(() => null);
+  if (!price || !matchesCheckoutPrice(plan, price)) {
+    return NextResponse.json(
+      { code: "PRICE_UNAVAILABLE", error: "This plan is temporarily unavailable." },
+      { status: 503 },
+    );
+  }
   const session = await stripe.checkout.sessions.create({
     mode: plan.mode,
-    ...(customerId
-      ? { customer: customerId }
-      : { customer_email: accountEmail }),
-    client_reference_id: account?._id ?? userId,
+    integration_identifier: "denominated_checkout_pvnbhqkr",
+    ...getCheckoutCustomer(plan, accountEmail, account.stripeCustomerId),
+    client_reference_id: account._id,
     line_items: [{ price: priceId, quantity: 1 }],
-    ...taxCheckoutConfig,
+    ...getStripeTaxCheckoutConfig(account.stripeCustomerId),
     metadata: {
       ...plan.metadata,
       account_email: accountEmail,
-      convex_account_id: account?._id ?? "",
+      convex_account_id: account._id,
       clerk_user_id: userId,
       checkout_plan_id: plan.id,
       stripe_price_id: priceId,
     },
     success_url: `${origin}/dashboard?checkout=success&plan=${plan.id}`,
     cancel_url: `${origin}/plans?checkout=cancelled&plan=${plan.id}`,
-  });
+  }).catch(() => null);
 
-  if (!session.url) {
+  if (!session?.url) {
     return NextResponse.json(
       { error: "Stripe did not return a checkout URL." },
       { status: 502 },

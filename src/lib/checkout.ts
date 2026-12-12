@@ -1,3 +1,5 @@
+import type Stripe from "stripe";
+import { isValidEmail, normalizeEmail } from "./account";
 import type { PlanTier } from "./entitlements";
 import type { SubscriptionStatus } from "./billing";
 
@@ -10,6 +12,7 @@ export type CheckoutPlan = {
   mode: "subscription" | "payment";
   tier: Extract<PlanTier, "pro" | "lifetime">;
   priceEnvVar: string;
+  amountCents: number;
   metadata: Record<string, string>;
 };
 
@@ -29,6 +32,7 @@ export const checkoutPlans: Record<CheckoutPlanId, CheckoutPlan> = {
     mode: "subscription",
     tier: "pro",
     priceEnvVar: "STRIPE_PRO_MONTHLY_PRICE_ID",
+    amountCents: 700,
     metadata: {
       denominated_plan: "pro",
       billing_interval: "month",
@@ -42,6 +46,7 @@ export const checkoutPlans: Record<CheckoutPlanId, CheckoutPlan> = {
     mode: "subscription",
     tier: "pro",
     priceEnvVar: "STRIPE_PRO_ANNUAL_PRICE_ID",
+    amountCents: 5900,
     metadata: {
       denominated_plan: "pro",
       billing_interval: "year",
@@ -55,6 +60,7 @@ export const checkoutPlans: Record<CheckoutPlanId, CheckoutPlan> = {
     mode: "payment",
     tier: "lifetime",
     priceEnvVar: "STRIPE_LIFETIME_PRICE_ID",
+    amountCents: 9900,
     metadata: {
       denominated_plan: "lifetime",
       billing_interval: "one_time",
@@ -77,6 +83,47 @@ export function parseCheckoutPlanId(value: unknown): CheckoutPlanId | null {
 
 export function getCheckoutPlan(id: CheckoutPlanId) {
   return checkoutPlans[id];
+}
+
+export function verifiedCheckoutEmail(
+  primary: { emailAddress: string; verification: { status: string | null } | null } | null | undefined,
+) {
+  if (primary?.verification?.status !== "verified") return null;
+  const email = normalizeEmail(primary.emailAddress);
+  return isValidEmail(email) ? email : null;
+}
+
+export function matchesCheckoutPrice(
+  plan: CheckoutPlan,
+  price: Stripe.Price,
+  env: Record<string, string | undefined> = process.env,
+) {
+  if (
+    !price.active || price.id !== getCheckoutPriceId(plan, env) ||
+    price.livemode !== (env.VERCEL_ENV === "production") ||
+    price.currency !== "usd" || price.unit_amount !== plan.amountCents ||
+    price.billing_scheme !== "per_unit" || price.transform_quantity ||
+    price.custom_unit_amount
+  ) return false;
+
+  return plan.mode === "payment"
+    ? price.type === "one_time" && !price.recurring
+    : price.type === "recurring" &&
+        price.recurring?.interval === plan.metadata.billing_interval &&
+        price.recurring.interval_count === 1 &&
+        price.recurring.usage_type === "licensed";
+}
+
+export function getCheckoutCustomer(
+  plan: CheckoutPlan,
+  email: string,
+  customerId?: string,
+) {
+  if (customerId) return { customer: customerId };
+  // Unlike subscriptions, one-time payments default to guest checkout.
+  return plan.mode === "payment"
+    ? { customer_email: email, customer_creation: "always" as const }
+    : { customer_email: email };
 }
 
 export function getCheckoutPriceId(
@@ -128,7 +175,6 @@ export function getStripeAutomaticTaxConfig(
 }
 
 export function getStripeTaxCheckoutConfig(
-  plan: CheckoutPlan,
   customerId: string | undefined,
   env: Record<string, string | undefined> = process.env,
 ) {
@@ -147,9 +193,7 @@ export function getStripeTaxCheckoutConfig(
     billing_address_collection: "required" as const,
     ...(customerId
       ? { customer_update: { address: "auto" as const } }
-      : plan.mode === "payment"
-        ? { customer_creation: "always" as const }
-        : {}),
+      : {}),
   };
 }
 

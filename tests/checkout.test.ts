@@ -1,14 +1,19 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import type Stripe from "stripe";
+import { stripeKeyMatchesEnvironment } from "../src/lib/stripe";
 import {
   getCheckoutPlan,
   getCheckoutAccountConflict,
+  getCheckoutCustomer,
   getCheckoutPriceId,
   getMissingAuthenticatedCheckoutEnvVars,
   getMissingCheckoutEnvVars,
   getStripeAutomaticTaxConfig,
   getStripeTaxCheckoutConfig,
   isPaidCheckoutEnabled,
+  matchesCheckoutPrice,
+  verifiedCheckoutEmail,
   parseCheckoutPlanId,
   paidCheckoutEnabledEnvVar,
   stripeAutomaticTaxEnabledEnvVar,
@@ -27,6 +32,24 @@ test("checkout plans map to Stripe modes and entitlement tiers", () => {
   assert.equal(getCheckoutPlan("proAnnual").mode, "subscription");
   assert.equal(getCheckoutPlan("lifetime").mode, "payment");
   assert.equal(getCheckoutPlan("lifetime").tier, "lifetime");
+});
+
+test("only new Lifetime buyers need explicit Stripe customer creation", () => {
+  const email = "test@example.com";
+  const lifetime = getCheckoutPlan("lifetime");
+  assert.deepEqual(getCheckoutCustomer(lifetime, email), {
+    customer_email: email,
+    customer_creation: "always",
+  });
+  for (const id of ["proMonthly", "proAnnual", "lifetime"] as const) {
+    const plan = getCheckoutPlan(id);
+    assert.deepEqual(getCheckoutCustomer(plan, email, "cus_existing"), {
+      customer: "cus_existing",
+    });
+    if (id !== "lifetime") {
+      assert.deepEqual(getCheckoutCustomer(plan, email), { customer_email: email });
+    }
+  }
 });
 
 test("checkout env helpers resolve configured and missing values", () => {
@@ -112,11 +135,7 @@ test("automatic tax collects and persists the customer billing location", () => 
   };
 
   assert.deepEqual(
-    getStripeTaxCheckoutConfig(
-      getCheckoutPlan("proMonthly"),
-      "cus_existing",
-      taxEnabled,
-    ),
+    getStripeTaxCheckoutConfig("cus_existing", taxEnabled),
     {
       automatic_tax: { enabled: true },
       billing_address_collection: "required",
@@ -124,27 +143,59 @@ test("automatic tax collects and persists the customer billing location", () => 
     },
   );
   assert.deepEqual(
-    getStripeTaxCheckoutConfig(
-      getCheckoutPlan("lifetime"),
-      undefined,
-      taxEnabled,
-    ),
+    getStripeTaxCheckoutConfig(undefined, taxEnabled),
     {
       automatic_tax: { enabled: true },
       billing_address_collection: "required",
-      customer_creation: "always",
     },
   );
   assert.deepEqual(
-    getStripeTaxCheckoutConfig(getCheckoutPlan("proAnnual"), undefined, {
+    getStripeTaxCheckoutConfig(undefined, {
       [stripeAutomaticTaxEnabledEnvVar]: "false",
     }),
     { automatic_tax: { enabled: false } },
   );
   assert.deepEqual(
-    getStripeTaxCheckoutConfig(getCheckoutPlan("proAnnual"), undefined, {}),
+    getStripeTaxCheckoutConfig(undefined, {}),
     {},
   );
+});
+
+test("only a verified, valid primary email can start checkout", () => {
+  const emailAddress = " Test@Example.com ";
+  assert.equal(verifiedCheckoutEmail(null), null);
+  assert.equal(verifiedCheckoutEmail({ emailAddress, verification: null }), null);
+  assert.equal(verifiedCheckoutEmail({ emailAddress, verification: { status: "unverified" } }), null);
+  assert.equal(verifiedCheckoutEmail({ emailAddress: "bad", verification: { status: "verified" } }), null);
+  assert.equal(verifiedCheckoutEmail({ emailAddress, verification: { status: "verified" } }), "test@example.com");
+});
+
+test("Stripe live and test keys cannot be interchanged", () => {
+  for (const VERCEL_ENV of ["production", "preview", undefined]) {
+    assert.equal(stripeKeyMatchesEnvironment({ VERCEL_ENV, STRIPE_SECRET_KEY: "sk_live_fixture" }), VERCEL_ENV === "production");
+    assert.equal(stripeKeyMatchesEnvironment({ VERCEL_ENV, STRIPE_SECRET_KEY: "sk_test_fixture" }), VERCEL_ENV !== "production");
+  }
+});
+
+test("only active, correctly priced single-unit plans in the right environment can be sold", () => {
+  for (const [id, amount, interval] of [
+    ["proMonthly", 700, "month"], ["proAnnual", 5900, "year"], ["lifetime", 9900, null],
+  ] as const) {
+    const plan = getCheckoutPlan(id);
+    const env = { [plan.priceEnvVar]: "price_expected" };
+    const price = {
+      id: "price_expected", active: true, currency: "usd", unit_amount: amount,
+      billing_scheme: "per_unit", livemode: false, type: interval ? "recurring" : "one_time",
+      recurring: interval && { interval, interval_count: 1, usage_type: "licensed" },
+    } as Stripe.Price;
+    assert.ok(matchesCheckoutPrice(plan, price, env));
+    for (const change of [
+      { active: false }, { currency: "eur" }, { id: "other" }, { unit_amount: 100 },
+      { livemode: true }, { recurring: { ...price.recurring, interval_count: 2 } },
+    ]) {
+      assert.equal(matchesCheckoutPrice(plan, { ...price, ...change } as Stripe.Price, env), false);
+    }
+  }
 });
 
 test("active Pro accounts cannot start duplicate subscriptions", () => {

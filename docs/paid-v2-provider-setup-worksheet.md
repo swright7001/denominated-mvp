@@ -3,13 +3,12 @@
 Use this worksheet before running `DEN-98`. Do not paste real secrets into this
 file or commit provider values.
 
-Current status: Vercel Preview has no environment variables configured for
-`denominated-mvp`, so paid Preview E2E cannot start yet.
+Do not use default Preview values for paid testing. Confirm that the target
+deployment is isolated from the database serving the public site (DEN-136).
 
 ## Vercel Preview Values
 
-Add these to the Vercel project Preview environment first. Prefer branch-scoped
-Preview values for `codex/paid-v2-launch` when possible.
+Use only the isolated paid Preview environment for `codex/paid-launch-finalize`.
 
 | Env var | Source | Expected shape | Notes |
 | --- | --- | --- | --- |
@@ -23,23 +22,15 @@ Preview values for `codex/paid-v2-launch` when possible.
 | `STRIPE_PRO_ANNUAL_PRICE_ID` | Stripe test mode Price | `price_...` | Recurring annual Pro price. |
 | `STRIPE_LIFETIME_PRICE_ID` | Stripe test mode Price | `price_...` | One-time Lifetime price. |
 | `STRIPE_WEBHOOK_SECRET` | Stripe webhook endpoint | `whsec_...` | Signing secret for the Preview webhook endpoint. |
+| `DENOMINATED_STRIPE_AUTOMATIC_TAX_ENABLED` | Sandbox tax verification | `true` | Test location collection on all three plans. |
 | `DENOMINATED_STRIPE_WEBHOOK_SYNC_SECRET` | Generate locally | random secret string | Same exact value must also be set in Convex. |
 | `RESEND_API_KEY` | Resend dashboard | `re_...` | Required before paid/account email flows are launch-ready. |
 | `DENOMINATED_EMAIL_FROM` | Resend verified sender | `Denominated <reports@domain>` | Preview may use `onboarding@resend.dev`; Production may not. |
 | `NEXT_PUBLIC_APP_URL` | Vercel Preview URL or stable branch alias | `https://...vercel.app` | Should point at the Preview URL used for checkout returns. |
 
-Generate the webhook sync secret locally:
-
-```bash
-openssl rand -hex 32
-```
-
-Then set that same value in both places:
-
-```bash
-vercel env add DENOMINATED_STRIPE_WEBHOOK_SYNC_SECRET preview --scope swright7001-gmailcoms-projects
-npx convex env set DENOMINATED_STRIPE_WEBHOOK_SYNC_SECRET <same-preview-sync-secret>
-```
+Generate a random 32-byte Preview webhook sync secret and set it through the
+provider dashboards in the isolated Preview and its matching test database.
+Never use default CLI targets, put credentials in commands, or reuse live keys.
 
 ## Clerk Setup
 
@@ -100,6 +91,7 @@ https://<paid-preview-url>/api/webhooks/stripe
 Subscribe to:
 
 - `checkout.session.completed`
+- `checkout.session.async_payment_succeeded`
 - `customer.subscription.created`
 - `customer.subscription.updated`
 - `customer.subscription.deleted`
@@ -115,10 +107,6 @@ Do not set `DENOMINATED_ENABLE_PAID_CHECKOUT=true` until all provider setup
 above is complete and the paid branch has been redeployed once with provider
 env vars.
 
-Only then set the flag for Preview:
-
-```bash
-vercel env add DENOMINATED_ENABLE_PAID_CHECKOUT preview --scope swright7001-gmailcoms-projects
-```
+Only then enable the flag on the isolated paid Preview. Do not change the default Preview or Production values.
 
 Redeploy Preview again after setting the flag, then run `DEN-98`.

@@ -1,5 +1,6 @@
 import type Stripe from "stripe";
 import { isValidEmail, normalizeEmail } from "./account";
+import { getCheckoutPlan, getCheckoutPriceId, parseCheckoutPlanId } from "./checkout";
 import type { PlanTier } from "./entitlements";
 
 type BillingPlanTier = Exclude<PlanTier, "noAccount">;
@@ -150,6 +151,9 @@ export function getMissingBillingPersistenceEnvVars(
     ...getMissingBillingEnvVars(env),
     "NEXT_PUBLIC_CONVEX_URL",
     stripeWebhookSyncSecretEnvVar,
+    "STRIPE_PRO_MONTHLY_PRICE_ID",
+    "STRIPE_PRO_ANNUAL_PRICE_ID",
+    "STRIPE_LIFETIME_PRICE_ID",
   ].filter((key) => !env[key]);
 }
 
@@ -198,9 +202,17 @@ export function mapStripeEventToBillingResult(
   event: Pick<Stripe.Event, "type" | "data">,
 ): BillingWebhookResult {
   switch (event.type) {
-    case "checkout.session.completed": {
+    case "checkout.session.completed":
+    case "checkout.session.async_payment_succeeded": {
       const session = event.data.object as Stripe.Checkout.Session;
       const tier = parseWebhookTier(session.metadata?.entitlement_tier);
+      if (
+        session.payment_status !== "paid" ||
+        !tier ||
+        session.mode !== (tier === "lifetime" ? "payment" : "subscription")
+      ) {
+        return { action: "ignore", note: "Not a paid Denominated checkout." };
+      }
 
       if (tier === "lifetime") {
         return {
@@ -264,6 +276,80 @@ export function mapStripeEventToBillingResult(
   }
 }
 
+// Stripe can deliver invoice, checkout and subscription events in any order.
+// Re-read the subscription instead of restoring stale access from an old event.
+export async function resolveStripeBillingSnapshot(
+  event: Pick<Stripe.Event, "id" | "type" | "data" | "created">,
+  stripe: {
+    subscription: (id: string) => Promise<Stripe.Subscription>;
+    lifetimePrice: (id: string) => Promise<string | undefined>;
+  },
+  env: Record<string, string | undefined> = process.env,
+) {
+  const snapshot = mapStripeEventToBillingSnapshot(event);
+  if (!snapshot) return null;
+
+  const checkout = event.type === "checkout.session.completed" ||
+    event.type === "checkout.session.async_payment_succeeded";
+  if (checkout) {
+    const session = event.data.object as Stripe.Checkout.Session;
+    const planId = parseCheckoutPlanId(session.metadata?.checkout_plan_id);
+    if (!planId) return null;
+    const plan = getCheckoutPlan(planId);
+    if (
+      plan.mode !== session.mode || plan.tier !== snapshot.planTier ||
+      !snapshot.stripePriceId ||
+      snapshot.stripePriceId !== getCheckoutPriceId(plan, env) ||
+      !snapshot.convexAccountId ||
+      session.client_reference_id !== snapshot.convexAccountId
+    ) return null;
+
+    if (!snapshot.stripeCustomerId) throw new Error("Missing Stripe customer");
+    if (plan.mode === "payment") {
+      if (await stripe.lifetimePrice(session.id) !== snapshot.stripePriceId) {
+        throw new Error("Stripe Lifetime line item mismatch");
+      }
+      return snapshot;
+    }
+  }
+
+  if (
+    !snapshot.stripeSubscriptionId || !snapshot.stripeCustomerId
+  ) {
+    if (checkout) throw new Error("Missing Stripe checkout subscription linkage");
+    return null;
+  }
+  const current = await stripe.subscription(snapshot.stripeSubscriptionId);
+  if (
+    current.id !== snapshot.stripeSubscriptionId ||
+    getStripeId(current.customer) !== snapshot.stripeCustomerId
+  ) {
+    throw new Error("Stripe subscription does not match checkout");
+  }
+  const fields = subscriptionFields(current);
+  if (!fields.stripePriceId || current.items.data.length !== 1 || current.items.has_more ||
+    current.items.data[0].quantity !== 1 ||
+    (checkout && fields.stripePriceId !== snapshot.stripePriceId) ||
+    ![env.STRIPE_PRO_MONTHLY_PRICE_ID, env.STRIPE_PRO_ANNUAL_PRICE_ID].includes(fields.stripePriceId)
+  ) return null;
+  return { ...snapshot, ...fields };
+}
+
+function subscriptionFields(subscription: Stripe.Subscription) {
+  const status = normalizeSubscriptionStatus(subscription.status);
+  const item = subscription.items.data[0];
+  const periodEnd = item?.current_period_end ??
+    (subscription as Stripe.Subscription & { current_period_end?: number })
+      .current_period_end;
+  return {
+    planTier: status === "active" || status === "trialing" ? "pro" : "freeAccount",
+    stripePriceId: item?.price.id,
+    subscriptionStatus: status,
+    currentPeriodEnd: toIsoFromUnix(periodEnd),
+    cancelAtPeriodEnd: subscription.cancel_at_period_end,
+  } as const;
+}
+
 export function mapStripeEventToBillingSnapshot(
   event: Pick<Stripe.Event, "id" | "type" | "data" | "created">,
   receivedAt = new Date(),
@@ -283,7 +369,8 @@ export function mapStripeEventToBillingSnapshot(
   };
 
   switch (event.type) {
-    case "checkout.session.completed": {
+    case "checkout.session.completed":
+    case "checkout.session.async_payment_succeeded": {
       const session = event.data.object as Stripe.Checkout.Session;
       const email = normalizeOptionalEmail(
         session.metadata?.account_email ??
@@ -322,21 +409,12 @@ export function mapStripeEventToBillingSnapshot(
     case "customer.subscription.updated":
     case "customer.subscription.deleted": {
       const subscription = event.data.object as Stripe.Subscription;
-      const status = normalizeSubscriptionStatus(subscription.status);
 
       return {
         ...base,
-        planTier:
-          status === "active" || status === "trialing" ? "pro" : "freeAccount",
+        ...subscriptionFields(subscription),
         stripeCustomerId: result.stripeCustomerId,
         stripeSubscriptionId: result.stripeSubscriptionId,
-        stripePriceId: subscription.items.data[0]?.price.id,
-        subscriptionStatus: status,
-        currentPeriodEnd: toIsoFromUnix(
-          (subscription as Stripe.Subscription & { current_period_end?: number })
-            .current_period_end,
-        ),
-        cancelAtPeriodEnd: subscription.cancel_at_period_end,
       };
     }
     case "invoice.payment_succeeded": {

@@ -1,8 +1,9 @@
 # Paid Production Launch Gate
 
 The paid Preview can use Stripe test mode while paid Production remains fail-closed.
-Production checkout returns `PAID_PRODUCTION_NOT_READY` until provider setup and
-the business decisions below are explicitly configured.
+Production returns `PAID_CHECKOUT_DISABLED` with the checkout flag off. If the
+flag is on prematurely it returns `PAID_PRODUCTION_NOT_READY` until the required
+provider and business settings pass validation.
 
 ## Required production decisions
 
@@ -20,6 +21,7 @@ be the literal value `true`.
 | `DENOMINATED_TAX_SIGNOFF` | The owner or tax professional has recorded the Stripe Tax, registration, and bookkeeping decision. |
 | `DENOMINATED_STRIPE_AUTOMATIC_TAX_ENABLED` | Explicit `true` or `false` decision for automatic tax on API-created Stripe Checkout Sessions. |
 | `DENOMINATED_SUPPORT_EMAIL` | Monitored customer support email for billing, refunds, and account access. |
+| `DENOMINATED_SUPPORT_EMAIL_VERIFIED` | Set to `true` after testing inbound delivery to support. |
 | `NEXT_PUBLIC_SUPPORT_URL` | Published customer support URL configured in both the app and Stripe. |
 | `DENOMINATED_EMAIL_FROM` | Verified customer-facing Resend sender, such as `Denominated <reports@approved-domain>`. |
 
@@ -30,8 +32,16 @@ Stripe, webhook, Resend, and canonical app URL configuration.
 Production readiness validates provider values, not only their presence:
 
 - Clerk keys must be live-mode keys.
-- Convex must use a `prod:` deployment and public HTTPS URLs.
-- Stripe must use a live secret key and valid price/webhook identifiers.
+- Convex must use a `prod:` deployment and public HTTPS URLs. The free site
+  currently uses a development-typed deployment. Treat it as live. Verify
+  backup, migration, identity mapping, saved data counts, billing links and
+  rollback before switching. Never just rename a deployment or swap URLs.
+- Stripe must use a live secret key, three matching USD prices and a separate
+  live webhook at `https://getdenominated.com/api/webhooks/stripe`. Configure
+  all [seven events](./stripe-checkout-plan.md#webhook-events), including
+  delayed success. The signing secret is specific to the destination; use a
+  separate shared sync secret between the live app and the live backend.
+  Complete DEN-101 in the sandbox before activating any live product or price.
 - The canonical app, Convex, Clerk issuer, and support URLs must be public HTTPS
   URLs.
 - The legal effective date must be a real `YYYY-MM-DD` date, and the support

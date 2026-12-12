@@ -1,6 +1,13 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { Check, Clock, Infinity, Lock, Sparkles } from "lucide-react";
+import {
+  Check,
+  ChevronDown,
+  Clock,
+  Infinity,
+  Lock,
+  Sparkles,
+} from "lucide-react";
 import { CheckoutButton } from "@/components/CheckoutButton";
 import { Layout } from "@/components/Layout";
 import { DISCLAIMER } from "@/components/Footer";
@@ -186,45 +193,22 @@ const features = [
   },
 ];
 
-const principles = [
-  "The calculator stays useful without an account.",
-  "The first scenario is never hard-gated.",
-  "Paid value is recurring tracking, not basic access.",
-  "Paid launch requires real auth, storage, Stripe fulfillment, and legal signoff.",
-];
-
 export default function PlansPage() {
   return (
     <Layout>
       <section className="container py-12 md:py-16">
-        <div className="grid gap-8 lg:grid-cols-[0.88fr_1.12fr] lg:items-end">
-          <div>
-            <p className="eyebrow">Plans</p>
-            <h1 className="mt-3 max-w-4xl text-4xl font-medium text-[var(--text-primary)] md:text-6xl">
-              Keep the calculator free. Make tracking worth returning for.
-            </h1>
-            <p className="mt-5 max-w-2xl text-lg leading-8 text-[var(--text-muted)]">
-              Denominated starts with a free purchasing-power calculator. Pro
-              is for people who want to save real-life costs, watch them
-              change, and build a personal view of purchasing power over time.
-            </p>
-          </div>
-          <div className="panel rounded-lg p-5 md:p-6">
-            <p className="eyebrow">Launch stance</p>
-            <div className="mt-4 grid gap-3 sm:grid-cols-2">
-              {principles.map((principle) => (
-                <div
-                  key={principle}
-                  className="rounded-md border border-[var(--accent-line-soft)] bg-[var(--surface-soft)] p-4 text-sm leading-6 text-[var(--text-secondary)]"
-                >
-                  {principle}
-                </div>
-              ))}
-            </div>
-          </div>
-        </div>
+        <header className="border-b border-[var(--line)] pb-8">
+          <p className="eyebrow">Plans</p>
+          <h1 className="mt-3 text-4xl md:text-6xl">
+            Compare <em>plans</em>
+          </h1>
+          <p className="mt-5 max-w-2xl text-lg leading-8 text-[var(--text-muted)]">
+            Run scenarios and share your results for free. Create an account to
+            save a goal, or compare the options for tracking more over time.
+          </p>
+        </header>
 
-        <div className="mt-10 grid gap-5 lg:grid-cols-4">
+        <div className="mt-10 grid gap-5 sm:grid-cols-2 xl:grid-cols-4">
           {tiers.map((tier) => {
             const Icon = tier.icon;
 
@@ -232,12 +216,10 @@ export default function PlansPage() {
               <article
                 key={tier.name}
                 className={`panel flex rounded-lg p-5 md:p-6 ${
-                  tier.featured
-                    ? "border-[var(--accent-line-strong)] shadow-[0_0_45px_rgba(199,119,66,0.2)]"
-                    : ""
+                  tier.featured ? "border-[var(--accent-line-strong)]" : ""
                 }`}
               >
-                <div className="flex min-h-[27rem] w-full flex-col">
+                <div className="flex w-full flex-col">
                   <div className="flex items-start justify-between gap-4">
                     <div>
                       <p className="eyebrow">{tier.eyebrow}</p>
@@ -266,7 +248,7 @@ export default function PlansPage() {
                     {tier.body}
                   </p>
 
-                  <div className="mt-auto space-y-3">
+                  <div className="mt-auto space-y-3 pt-6">
                     {tier.checkoutPlanIds.length > 0 ? (
                       tier.checkoutPlanIds.map((planId) => (
                         <CheckoutButton
@@ -305,19 +287,41 @@ export default function PlansPage() {
         <section id="matrix" className="mt-10">
           <div className="mb-5 flex flex-col gap-3 md:flex-row md:items-end md:justify-between">
             <div>
-              <p className="eyebrow">Feature Matrix</p>
+              <p className="eyebrow">Plan comparison</p>
               <h2 className="mt-3 text-3xl font-medium text-[var(--text-primary)] md:text-4xl">
-                What belongs in each tier
+                What each plan includes
               </h2>
             </div>
             <p className="max-w-xl text-sm leading-6 text-[var(--text-muted)]">
-              This is the current packaging plan for launch. Paid access should
-              only be enabled once auth, storage, billing fulfillment, and legal
-              review are production-ready.
+              You can calculate costs, explore examples, and share results
+              without signing in.
             </p>
           </div>
 
-          <div className="panel overflow-hidden rounded-lg">
+          <div className="divide-y divide-[var(--line)] border-y border-[var(--line)] lg:hidden">
+            {features.map(({ feature, free, account, pro, lifetime }) => (
+              <details key={feature} className="group py-4">
+                <summary className="flex list-none items-center justify-between gap-4 font-medium">
+                  {feature}
+                  <ChevronDown
+                    size={18}
+                    className="copper-text shrink-0 group-open:rotate-180"
+                  />
+                </summary>
+                <dl className="mt-3 grid grid-cols-2 gap-y-2 text-sm text-[var(--text-muted)]">
+                  {[free, account, pro, lifetime].map((value, index) => (
+                    <div key={tiers[index].name} className="contents">
+                      <dt>{tiers[index].name}</dt>
+                      <dd className="text-right text-[var(--text-primary)]">
+                        {value}
+                      </dd>
+                    </div>
+                  ))}
+                </dl>
+              </details>
+            ))}
+          </div>
+          <div className="hidden lg:block">
             <div className="overflow-x-auto">
               <table className="w-full min-w-[820px] border-collapse text-left text-sm">
                 <thead>
@@ -338,11 +342,15 @@ export default function PlansPage() {
                       <th className="px-5 py-4 font-medium text-[var(--text-primary)]">
                         {row.feature}
                       </th>
-                      <td className="px-5 py-4 text-[var(--text-muted)]">{row.free}</td>
+                      <td className="px-5 py-4 text-[var(--text-muted)]">
+                        {row.free}
+                      </td>
                       <td className="px-5 py-4 text-[var(--text-muted)]">
                         {row.account}
                       </td>
-                      <td className="px-5 py-4 text-[var(--accent-text)]">{row.pro}</td>
+                      <td className="px-5 py-4 text-[var(--accent-text)]">
+                        {row.pro}
+                      </td>
                       <td className="px-5 py-4 text-[var(--accent-text)]">
                         {row.lifetime}
                       </td>
@@ -361,14 +369,13 @@ export default function PlansPage() {
                 <Lock size={20} />
               </div>
               <div>
-                <p className="eyebrow">No hard gate</p>
+                <p className="eyebrow">Free access</p>
                 <h2 className="mt-3 text-3xl font-medium text-[var(--text-primary)]">
-                  Basic purchasing-power education stays open.
+                  The calculator stays free.
                 </h2>
                 <p className="mt-4 leading-7 text-[var(--text-muted)]">
-                  The paid plan should make Denominated more useful over time.
-                  It should not punish someone for running a simple scenario,
-                  changing assumptions, or sharing an educational result.
+                  Change your assumptions and run as many scenarios as you like,
+                  without an account or subscription.
                 </p>
               </div>
             </div>
@@ -376,7 +383,9 @@ export default function PlansPage() {
 
           <section className="panel rounded-lg p-6">
             <p className="eyebrow">Disclaimer</p>
-            <p className="mt-4 leading-7 text-[var(--text-muted)]">{DISCLAIMER}</p>
+            <p className="mt-4 leading-7 text-[var(--text-muted)]">
+              {DISCLAIMER}
+            </p>
             <div className="mt-5 flex flex-wrap gap-4 text-sm">
               <Link className="text-[var(--accent-text)]" href="/legal/terms">
                 Terms

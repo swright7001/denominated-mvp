@@ -5,11 +5,10 @@ import { api } from "../../../../../convex/_generated/api";
 import type { Id } from "../../../../../convex/_generated/dataModel";
 import {
   getMissingBillingPersistenceEnvVars,
-  mapStripeEventToBillingSnapshot,
-  mapStripeEventToBillingResult,
+  resolveStripeBillingSnapshot,
   type StripeBillingSnapshot,
 } from "@/lib/billing";
-import { createStripeClient } from "@/lib/stripe";
+import { createStripeClient, stripeKeyMatchesEnvironment } from "@/lib/stripe";
 
 type ConvexStripeBillingSnapshot = Omit<
   StripeBillingSnapshot,
@@ -21,7 +20,7 @@ type ConvexStripeBillingSnapshot = Omit<
 export async function POST(request: Request) {
   const missingEnvVars = getMissingBillingPersistenceEnvVars();
 
-  if (missingEnvVars.length > 0) {
+  if (missingEnvVars.length > 0 || !stripeKeyMatchesEnvironment()) {
     return NextResponse.json(
       {
         code: "STRIPE_WEBHOOK_NOT_CONFIGURED",
@@ -59,28 +58,37 @@ export async function POST(request: Request) {
     );
   }
 
-  const result = mapStripeEventToBillingResult(event);
-  const snapshot = mapStripeEventToBillingSnapshot(event);
-  const persistenceResult = snapshot
-    ? await fetchMutation(api.billing.syncFromStripeWebhook, {
+  if (event.livemode !== (process.env.VERCEL_ENV === "production")) {
+    return NextResponse.json({ error: "Wrong Stripe environment." }, { status: 400 });
+  }
+
+  try {
+    const snapshot = await resolveStripeBillingSnapshot(event, {
+      subscription: (id) => stripe.subscriptions.retrieve(id),
+      lifetimePrice: async (id) => {
+        const items = await stripe.checkout.sessions.listLineItems(id, { limit: 2 });
+        return items.data.length === 1 && !items.has_more && items.data[0].quantity === 1
+          ? items.data[0].price?.id
+          : undefined;
+      },
+    });
+    const result = snapshot
+      ? await fetchMutation(api.billing.syncFromStripeWebhook, {
         syncSecret: process.env.DENOMINATED_STRIPE_WEBHOOK_SYNC_SECRET!,
         snapshot: toConvexStripeBillingSnapshot(snapshot),
       })
-    : null;
-
-  console.info("stripe_webhook_received", {
-    eventId: event.id,
-    eventType: event.type,
-    action: result.action,
-    planTier: result.planTier,
-    persisted: Boolean(persistenceResult),
-  });
-
-  return NextResponse.json({
-    received: true,
-    result,
-    persisted: Boolean(persistenceResult),
-  });
+      : null;
+    console.info("stripe_webhook_received", {
+      eventId: event.id,
+      eventType: event.type,
+      action: snapshot?.lastWebhookAction ?? "ignore",
+      persisted: Boolean(result?.accountId),
+    });
+    return NextResponse.json({ received: true, persisted: Boolean(result?.accountId) });
+  } catch {
+    console.error("stripe_webhook_sync_failed", { eventId: event.id, eventType: event.type });
+    return NextResponse.json({ error: "Billing sync failed." }, { status: 503 });
+  }
 }
 
 function toConvexStripeBillingSnapshot(
