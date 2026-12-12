@@ -5,11 +5,7 @@ import { ArrowRight } from "lucide-react";
 import type { ScenarioInput, ScenarioResult } from "@/lib/types";
 import { duration, formatBTC } from "@/lib/calculations";
 import { formatCurrency, normalizeCurrencyCode } from "@/lib/currency";
-import {
-  projectionPoints,
-  changePercent,
-  signedPercent,
-} from "@/lib/scenario-entry";
+import { changePercent, signedPercent } from "@/lib/scenario-entry";
 
 export function StudioChart({
   scenario,
@@ -27,7 +23,7 @@ export function StudioChart({
   const coins = (n: number) => formatBTC(n) + " BTC";
   const format = bitcoin ? coins : money;
   const key = bitcoin ? "btcCost" : "usdCost";
-  const points = projectionPoints(scenario.years, result);
+  const points = result.yearlyData;
   const final = points[points.length - 1];
   const max = Math.max(...points.map((p) => p[key])) || 1;
   const current = points[0][key];

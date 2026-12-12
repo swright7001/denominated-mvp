@@ -1,3 +1,4 @@
+import { scenarioLimits } from "./scenario-validation";
 import { bitcoinChange, duration, formatBTC } from "./calculations";
 import type { ScenarioInput, ScenarioResult } from "./types";
 
@@ -6,7 +7,12 @@ export const shareImageSize = {
   height: 630,
 };
 
-export { isProjectionInRange as isShareImageScenarioSafe } from "./share-url";
+export function isShareImageScenarioSafe(input: ScenarioInput) {
+ return Object.entries(scenarioLimits).every(([key,{min,max}])=>{
+ const n=input[key as keyof typeof scenarioLimits];
+ return Number.isFinite(n) && n >= min && n <= max && (key!=="years" || Number.isInteger(n));
+ });
+}
 
 export function shareImageAlt(scenario: ScenarioInput, result: ScenarioResult) {
   return `${scenario.itemName}: ${formatBTC(result.currentItemCostBTC)} BTC today and ${formatBTC(result.futureItemCostBTC)} BTC in ${duration(scenario.years)}, ${bitcoinChange(result.btcCostChangePercent)} in Bitcoin terms.`;

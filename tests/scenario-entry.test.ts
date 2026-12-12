@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import {
   scenarioEntry,
-  projectionPoints,
+  canRestoreDraft,
   changePercent,
   signedPercent,
 } from "../src/lib/scenario-entry";
@@ -46,9 +46,9 @@ test("explicit shared values win over a preset and preserve declining prices", (
   assert.equal(input.itemName, original.itemName);
 });
 test("Studio and Copper plot the exact scenario end point once", () => {
-  for (const years of [0, 0.5, 1, 3.5, 5, 20]) {
+  for (const years of [0, 1, 3, 5, 20, 100]) {
     const r = calculateScenario({ ...defaultScenario, years });
-    const points = projectionPoints(years, r);
+    const points = r.yearlyData;
     assert.equal(points.length, Math.ceil(years) + 1);
     assert.equal(points.at(-1)?.year, years);
     assert.equal(points.at(-1)?.btcCost, r.futureItemCostBTC);
@@ -75,14 +75,20 @@ test("unchanged one-year results do not claim a price increase when shared", () 
   assert.match(tweet, /In 1 year,/);
   assert.match(tweet, /no change in Bitcoin terms/);
 });
-test("shared calculator inputs respect the share image projection bounds", () => {
-  for (const query of [
-    { years: "1000000" },
-    { growth: "1e20" },
-    { price: "1e21" },
-  ]) {
-    const entry = scenarioEntry(query);
-    assert.equal(entry.shared, false);
-    assert.equal(entry.input, defaultScenario);
-  }
+test("shared links keep the same limits as the running calculator", () => {
+  const entry = scenarioEntry({
+    years: "1000000",
+    growth: "1e20",
+    price: "1e21",
+  });
+  assert.equal(entry.shared, true);
+  assert.equal(entry.input.years, 100);
+  assert.equal(entry.input.btcGrowthRate, 100);
+  assert.equal(entry.input.currentItemPriceUSD, 1e12);
+});
+test("only a direct calculator visit should restore the last draft", () => {
+  assert.equal(canRestoreDraft(false, null), true);
+  assert.equal(canRestoreDraft(false, "custom"), false);
+  assert.equal(canRestoreDraft(false, "rent"), false);
+  assert.equal(canRestoreDraft(true, null), false);
 });

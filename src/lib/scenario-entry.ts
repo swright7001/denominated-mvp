@@ -1,6 +1,6 @@
 import { getScenario, defaultScenario } from "./scenarios";
-import type { ScenarioInput, ScenarioResult } from "./types";
-import { isProjectionInRange, parseScenarioSearchParams } from "./share-url";
+import type { ScenarioInput } from "./types";
+import { parseScenarioSearchParams } from "./share-url";
 
 type Query = Record<string, string | string[] | undefined>;
 
@@ -11,8 +11,7 @@ export function scenarioEntry(query: Query): {
   custom: boolean;
 } {
   const shared = parseScenarioSearchParams(query, defaultScenario);
-  if (shared && isProjectionInRange(shared))
-    return { input: shared, shared: true, custom: false };
+  if (shared) return { input: shared, shared: true, custom: false };
   const selected =
     typeof query.preset === "string" ? getScenario(query.preset) : undefined;
   const custom = query.preset === "custom";
@@ -46,16 +45,7 @@ export function signedPercent(change: number) {
   return (change > 0 ? "+" : "−") + Math.abs(change).toFixed(1) + "%";
 }
 
-// Yearly data stops at the last whole year. Keep the exact end point for fractional horizons.
-export function projectionPoints(years: number, result: ScenarioResult) {
-  if (Number.isInteger(years)) return result.yearlyData;
-  return [
-    ...result.yearlyData,
-    {
-      year: years,
-      usdCost: result.futureItemPriceUSD,
-      btcCost: result.futureItemCostBTC,
-      btcPrice: result.futureBTCPriceUSD,
-    },
-  ];
+// Explicit preset and share URLs always win over the browser's last draft.
+export function canRestoreDraft(shared: boolean, preset: string | null) {
+  return !shared && !preset;
 }

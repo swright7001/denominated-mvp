@@ -33,7 +33,7 @@ export default async function Home() {
             See what life costs in Bitcoin terms
           </h2>
           <p className="mt-3 text-[var(--text-muted)]">
-            Explore common expenses through a purchasing-power lens.
+            Free calculator. No signup or payment required.
           </p>
         </div>
         <PresetScenarioGrid

@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { flushSync } from "react-dom";
 import { RotateCcw, Settings2 } from "lucide-react";
 import {
   currencyMetadata,
@@ -8,7 +9,10 @@ import {
   normalizeCurrencyCode,
   parseCurrencyInputDraft,
 } from "@/lib/currency";
-import { isProjectionInRange } from "@/lib/share-url";
+import {
+  scenarioLimits,
+  type NumericScenarioField as NumericField,
+} from "@/lib/scenario-validation";
 import { parseNumericInputDraft } from "@/lib/numeric-input";
 import type { ScenarioInput } from "@/lib/types";
 import type { BTCPriceLoadState } from "./CalculatorExperience";
@@ -25,23 +29,6 @@ type ScenarioFormProps = {
   onChange: (value: ScenarioInput) => void;
 };
 
-type NumericField = Extract<
-  keyof ScenarioInput,
-  | "currentItemPriceUSD"
-  | "currentBTCPriceUSD"
-  | "years"
-  | "itemInflationRate"
-  | "btcGrowthRate"
->;
-
-const fieldMinimums: Partial<Record<NumericField, number>> = {
-  currentItemPriceUSD: 0,
-  currentBTCPriceUSD: 1,
-  years: 0,
-  itemInflationRate: -99.9,
-  btcGrowthRate: -99.9,
-};
-
 export function ScenarioForm({
   value,
   onReset,
@@ -54,10 +41,25 @@ export function ScenarioForm({
   onChange,
 }: ScenarioFormProps) {
   const currency = normalizeCurrencyCode(value.currencyCode);
-  const [draft, setDraft] = useState<{
-    field: NumericField;
-    text: string;
-  } | null>(null);
+  const [drafts, setDrafts] = useState<Partial<Record<NumericField, string>>>(
+    {},
+  );
+  const [errors, setErrors] = useState<Partial<Record<NumericField, string>>>(
+    {},
+  );
+  function clear(field: NumericField) {
+    setDrafts((d) => ({ ...d, [field]: undefined }));
+    setErrors((e) => ({ ...e, [field]: undefined }));
+  }
+  function message(field: NumericField) {
+    return (
+      errors[field] && (
+        <span id={field + "-error"} role="alert">
+          {errors[field]}
+        </span>
+      )
+    );
+  }
   function numberField(field: NumericField, label: string) {
     const money =
       field === "currentItemPriceUSD" || field === "currentBTCPriceUSD";
@@ -71,29 +73,48 @@ export function ScenarioForm({
       <input
         id={field}
         aria-label={label}
-        inputMode="decimal"
+        inputMode={field === "years" ? "numeric" : "decimal"}
         type="text"
-        value={draft?.field === field ? draft.text : formatted}
+        value={drafts[field] ?? formatted}
+        aria-invalid={Boolean(errors[field])}
+        aria-describedby={errors[field] ? field + "-error" : undefined}
         onFocus={(e) => {
+          if (!errors[field]) {
+            const raw = current.toLocaleString(locale, {
+              useGrouping: false,
+              maximumFractionDigits: 20,
+            });
+            // Select after the browser has the ungrouped value, so typing replaces it.
+            flushSync(() => setDrafts((d) => ({ ...d, [field]: raw })));
+          }
           e.target.select();
         }}
-        onBlur={() => setDraft(null)}
+        onBlur={() => {
+          if (!errors[field]) clear(field);
+        }}
         onChange={(e) => {
           const text = e.target.value;
-          setDraft({ field, text });
+          setDrafts((d) => ({ ...d, [field]: text }));
           if (field === "currentItemPriceUSD") onItemPriceManualChange();
           if (field === "currentBTCPriceUSD") onBTCPriceManualChange();
           const parsed = money
             ? parseCurrencyInputDraft(text, currency)
             : parseNumericInputDraft(text);
-          if (parsed === null) return;
-          const max = money ? 1e15 : field === "years" ? 100 : 1000;
-          const bounded = Math.min(
-            max,
-            Math.max(fieldMinimums[field] ?? 0, parsed),
-          );
-          const next = { ...value, [field]: bounded };
-          if (isProjectionInRange(next)) onChange(next);
+          const { min, max } = scenarioLimits[field];
+          if (
+            parsed === null ||
+            parsed < min ||
+            parsed > max ||
+            (field === "years" && !Number.isInteger(parsed))
+          ) {
+            setErrors((e) => ({
+              ...e,
+              [field]: `Enter ${field === "years" ? "a whole number" : "a number"} from ${min} to ${max}. Results keep the last valid value.`,
+            }));
+            return;
+          }
+          setErrors((e) => ({ ...e, [field]: undefined }));
+          onChange({ ...value, [field]: parsed });
         }}
       />
     );
@@ -152,6 +173,7 @@ export function ScenarioForm({
             )}
             <span>{currency}</span>
           </div>
+          {message("currentItemPriceUSD")}
         </div>
         {sliders.map(([field, label, min, max, step]) => (
           <div key={field} className="slider-field">
@@ -177,9 +199,11 @@ export function ScenarioForm({
               value={value[field]}
               onChange={(e) => {
                 const next = { ...value, [field]: Number(e.target.value) };
-                if (isProjectionInRange(next)) onChange(next);
+                clear(field);
+                onChange(next);
               }}
             />
+            {message(field)}
           </div>
         ))}
         <div
@@ -237,6 +261,7 @@ export function ScenarioForm({
               "Current Bitcoin price in " + currency,
             )}
           </div>
+          {message("currentBTCPriceUSD")}
         </details>
         <BTCPriceStatusNote
           btcPriceStatus={btcPriceStatus}

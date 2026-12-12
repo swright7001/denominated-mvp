@@ -4,11 +4,7 @@ import { useState } from "react";
 import { SlidersHorizontal } from "lucide-react";
 import { duration, formatBTC } from "@/lib/calculations";
 import { formatCurrency, normalizeCurrencyCode } from "@/lib/currency";
-import {
-  projectionPoints,
-  changePercent,
-  signedPercent,
-} from "@/lib/scenario-entry";
+import { changePercent, signedPercent } from "@/lib/scenario-entry";
 import type { ScenarioInput, ScenarioResult } from "@/lib/types";
 
 type Props = { scenario: ScenarioInput; result: ScenarioResult };
@@ -117,7 +113,7 @@ export function ResultCards({
 function ChangeGraph({ scenario, result }: Props) {
   const [hover, setHover] = useState<number | null>(null);
   const code = normalizeCurrencyCode(scenario.currencyCode);
-  const data = projectionPoints(scenario.years, result);
+  const data = result.yearlyData;
   const point = hover === null ? undefined : data[hover];
   const series = [
     {

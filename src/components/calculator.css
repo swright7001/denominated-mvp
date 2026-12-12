@@ -699,3 +699,25 @@
     font-size: 32px;
   }
 }
+
+.readouts > div {
+  container-type: inline-size;
+  min-width: 0;
+}
+.readouts dd:first-of-type {
+  font-size: clamp(1rem, 10cqi, 2.05rem);
+}
+@media (max-width: 790px) {
+  .readouts dd:first-of-type {
+    font-size: clamp(1rem, 11cqi, 1.3rem);
+  }
+}
+.studio-controls [aria-invalid="true"] {
+  border-bottom: 1px solid var(--accent);
+}
+.studio-controls [role="alert"] {
+  display: block;
+  margin-top: 6px;
+  font-size: 13px;
+  color: var(--accent-text);
+}
