@@ -4,7 +4,7 @@ import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import schema from "./schema";
 import { api, internal } from "./_generated/api";
 import { getWeeklyReportPeriodKey } from "../src/lib/weekly-report-email";
-import { verifiedPrimaryEmail } from "./weeklyReportDelivery";
+import { scheduledEmailEnv, verifiedPrimaryEmail } from "./weeklyReportDelivery";
 
 const modules = import.meta.glob(["./**/*.ts", "!./**/*.test.ts"]);
 const owner = "https://clerk.example.test|user_abc";
@@ -280,6 +280,19 @@ test("recipient verification accepts only the verified primary Clerk address", (
   expect(verifiedPrimaryEmail(user)).toBeNull();
   user.email_addresses[1].verification.status = "verified";
   expect(verifiedPrimaryEmail(user)).toBe(email);
+});
+
+test("scheduled delivery reads non-enumerable settings in Convex", () => {
+  const from = "Denominated <reports@reports.getdenominated.com>";
+  const appUrl = "https://getdenominated.com";
+  const env = Object.defineProperties({}, {
+    RESEND_API_KEY: { value: "re_test" },
+    DENOMINATED_EMAIL_FROM: { value: from },
+    NEXT_PUBLIC_APP_URL: { value: appUrl },
+  });
+  expect(Object.keys(env)).toEqual([]);
+  expect(scheduledEmailEnv(env)).toEqual({ apiKey: "re_test", from, appUrl });
+  expect(scheduledEmailEnv({})).toBeNull();
 });
 
 test("delivery verifies Clerk and records the mocked provider result", async () => {

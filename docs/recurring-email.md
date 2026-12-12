@@ -43,7 +43,9 @@ in flight.
    must belong to the issuer used for account identities. Vercel variables do
    not automatically propagate to Convex. Manual delivery still uses Vercel's
    variables. The scheduled sender rejects `resend.dev` and non-Denominated
-   domains, including the HMH sender.
+   domains, including the HMH sender. The Convex runtime supports direct
+   variable reads; spreading `process.env` silently omits these settings.
+   A passing Vercel readiness check cannot verify scheduled delivery.
 4. Keep `DENOMINATED_ENABLE_RECURRING_EMAIL` unset until a verified sender and
    an approved delivery test are ready. Deploy the backend to the intended
    environment; enable this flag there only when ready to send. Disabling it

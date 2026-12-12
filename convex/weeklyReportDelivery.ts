@@ -27,15 +27,22 @@ export function verifiedPrimaryEmail(user: {
     : null;
 }
 
+// Convex supports named reads but does not enumerate environment variables.
+export function scheduledEmailEnv(env: Record<string, string | undefined>) {
+  return getWeeklyReportEmailEnv({
+    RESEND_API_KEY: env.RESEND_API_KEY,
+    DENOMINATED_EMAIL_FROM: env.DENOMINATED_EMAIL_FROM,
+    NEXT_PUBLIC_APP_URL: env.NEXT_PUBLIC_APP_URL,
+    VERCEL_ENV: "production",
+  });
+}
+
 export const send = internalAction({
   args: { accountId: v.id("accounts"), periodKey: v.string() },
   returns: v.null(),
   handler: async (ctx, args) => {
     if (process.env.DENOMINATED_ENABLE_RECURRING_EMAIL !== "true") return null;
-    const env = getWeeklyReportEmailEnv({
-      ...process.env,
-      VERCEL_ENV: "production",
-    });
+    const env = scheduledEmailEnv(process.env);
     const issuer = process.env.CLERK_JWT_ISSUER_DOMAIN;
     const clerkKey = process.env.CLERK_SECRET_KEY;
     if (
