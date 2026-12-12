@@ -29,11 +29,20 @@ test("ordinary free accounts have no billing panel, and an unlinked notice has n
 });
 
 test("recovery and Lifetime suppress payment notices while retaining billing access", () => {
-  const pro = render({ planTier: "pro", subscriptionStatus: "active" });
-  const lifetime = render({ planTier: "lifetime", subscriptionStatus: "past_due" });
+  const pro = render({ planTier: "pro", subscriptionStatus: "active", stripeCustomerId: "cus_pro" });
+  const lifetime = render({ planTier: "lifetime", subscriptionStatus: "past_due", stripeCustomerId: "cus_life" });
   for (const markup of [pro, lifetime]) {
     assert.doesNotMatch(markup, /role="status"/);
     assert.match(markup, /Open billing portal/);
   }
   assert.doesNotMatch(lifetime, /subscription/);
+});
+
+test("paid owners without a Stripe customer get receipt help, not a broken portal", () => {
+  for (const planTier of ["pro", "lifetime"] as const) {
+    const markup = render({ planTier });
+    assert.match(markup, /href="\/support"/);
+    assert.doesNotMatch(markup, /Open billing portal/);
+    if (planTier === "lifetime") assert.match(markup, /permanent Pro access/);
+  }
 });

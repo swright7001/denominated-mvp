@@ -5,7 +5,7 @@ import { api } from "../../../../../convex/_generated/api";
 import type { Id } from "../../../../../convex/_generated/dataModel";
 import {
   getMissingBillingPersistenceEnvVars,
-  mapStripeEventToBillingSnapshot,
+  resolveStripeBillingSnapshot,
   mapStripeEventToBillingResult,
   type StripeBillingSnapshot,
 } from "@/lib/billing";
@@ -60,7 +60,9 @@ export async function POST(request: Request) {
   }
 
   const result = mapStripeEventToBillingResult(event);
-  const snapshot = mapStripeEventToBillingSnapshot(event);
+  const snapshot = await resolveStripeBillingSnapshot(event, (id) =>
+    stripe.subscriptions.retrieve(id),
+  );
   const persistenceResult = snapshot
     ? await fetchMutation(api.billing.syncFromStripeWebhook, {
         syncSecret: process.env.DENOMINATED_STRIPE_WEBHOOK_SYNC_SECRET!,
@@ -72,7 +74,7 @@ export async function POST(request: Request) {
     eventId: event.id,
     eventType: event.type,
     action: result.action,
-    planTier: result.planTier,
+    planTier: snapshot?.planTier ?? result.planTier,
     persisted: Boolean(persistenceResult),
   });
 

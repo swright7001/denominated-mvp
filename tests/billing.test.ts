@@ -10,6 +10,7 @@ import {
   mapStripeEventToBillingSnapshot,
   mapStripeEventToBillingResult,
   resolveBillingPlanTier,
+  resolveStripeBillingSnapshot,
 } from "../src/lib/billing";
 
 test("resolveBillingPlanTier gives lifetime precedence", () => {
@@ -207,6 +208,45 @@ test("Stripe checkout session maps to a durable lifetime billing snapshot", () =
     stripePriceId: "price_lifetime",
     lifetimePurchasedAt: "2026-09-21T14:13:20.000Z",
   });
+});
+
+test("late checkout uses current subscription state and retains the owner's account", async () => {
+  const event = {
+    type: "checkout.session.completed",
+    id: "evt_checkout",
+    data: { object: {
+      subscription: "sub_test",
+      customer: "cus_test",
+      metadata: { entitlement_tier: "pro", convex_account_id: "owner" },
+    } },
+  } as never;
+  for (const status of ["active", "canceled", "past_due"]) {
+    const snapshot = await resolveStripeBillingSnapshot(event, async (id) => {
+      assert.equal(id, "sub_test");
+      return {
+        id, customer: "cus_test", status, cancel_at_period_end: false,
+        items: { data: [{ price: { id: "price_test" }, current_period_end: 1791000000 }] },
+      } as never;
+    });
+    assert.equal(snapshot?.convexAccountId, "owner");
+    assert.equal(snapshot?.subscriptionStatus, status);
+    assert.equal(snapshot?.currentPeriodEnd, "2026-10-03T04:00:00.000Z");
+    assert.equal(snapshot?.planTier, status === "active" ? "pro" : "freeAccount");
+  }
+  await assert.rejects(resolveStripeBillingSnapshot(event, async (id) =>
+    ({ id, customer: "cus_other" }) as never), /does not match/);
+  await assert.rejects(resolveStripeBillingSnapshot(event, async () => {
+    throw new Error("retryable error");
+  }), /retryable error/);
+});
+
+test("Lifetime keeps the checkout customer without a subscription lookup", async () => {
+  const snapshot = await resolveStripeBillingSnapshot({
+    type: "checkout.session.completed",
+    data: { object: { customer: "cus_once", metadata: { entitlement_tier: "lifetime" } } },
+  } as never, async () => assert.fail("not a subscription"));
+  assert.equal(snapshot?.stripeCustomerId, "cus_once");
+  assert.equal(snapshot?.planTier, "lifetime");
 });
 
 test("Stripe subscription updates map status and period fields", () => {

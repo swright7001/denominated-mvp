@@ -6,6 +6,7 @@ import { isValidEmail, normalizeEmail } from "@/lib/account";
 import { isClerkConfigured } from "@/lib/auth";
 import {
   getCheckoutAccountConflict,
+  getCheckoutCustomer,
   getCheckoutPlan,
   getCheckoutPriceId,
   getMissingAuthenticatedCheckoutEnvVars,
@@ -145,13 +146,10 @@ export async function POST(request: Request) {
   const stripe = createStripeClient(process.env.STRIPE_SECRET_KEY!);
   const origin = resolveRequestAppOrigin({ requestUrl: request.url });
   const priceId = getCheckoutPriceId(plan);
-  const customerId = account?.stripeCustomerId;
   const automaticTax = getStripeAutomaticTaxConfig();
   const session = await stripe.checkout.sessions.create({
     mode: plan.mode,
-    ...(customerId
-      ? { customer: customerId }
-      : { customer_email: accountEmail }),
+    ...getCheckoutCustomer(plan, accountEmail, account?.stripeCustomerId),
     client_reference_id: account?._id ?? userId,
     line_items: [{ price: priceId, quantity: 1 }],
     ...(automaticTax ? { automatic_tax: automaticTax } : {}),

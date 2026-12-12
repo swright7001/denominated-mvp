@@ -2,7 +2,9 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { AlertTriangle, CheckCircle2, CreditCard, ShieldCheck } from "lucide-react";
 import { Layout } from "@/components/Layout";
-import { BillingPortalButton } from "@/components/BillingPortalButton";
+import { BillingAccess } from "@/components/BillingAccess";
+import { isClerkConfigured } from "@/lib/auth";
+import { isConvexConfigured } from "@/lib/convex";
 import { getProductionReadinessChecks } from "@/lib/production-readiness";
 import { absoluteUrl } from "@/lib/site";
 
@@ -49,13 +51,13 @@ export default function BillingPage() {
                 <h2 className="text-2xl font-medium text-[var(--text-primary)]">
                   Billing management
                 </h2>
-                <p className="mt-2 text-sm leading-6 text-[var(--text-muted)]">
-                  Once Stripe and real account identity are configured, paid
-                  users can manage subscriptions and invoices here.
-                </p>
               </div>
             </div>
-            <BillingPortalButton />
+            {isClerkConfigured() && isConvexConfigured() ? (
+              <BillingAccess />
+            ) : (
+              <p className="mt-4">Account billing is unavailable.</p>
+            )}
           </div>
         </div>
 

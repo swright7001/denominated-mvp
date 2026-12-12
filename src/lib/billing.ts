@@ -264,6 +264,47 @@ export function mapStripeEventToBillingResult(
   }
 }
 
+// Checkout can arrive after subscription events. Read current state rather than
+// downgrading the saved status to "unknown" or restoring a canceled plan.
+export async function resolveStripeBillingSnapshot(
+  event: Pick<Stripe.Event, "id" | "type" | "data" | "created">,
+  retrieve: (id: string) => Promise<Stripe.Subscription>,
+) {
+  const snapshot = mapStripeEventToBillingSnapshot(event);
+  if (
+    event.type !== "checkout.session.completed" ||
+    snapshot?.lastWebhookAction !== "sync-subscription"
+  ) {
+    return snapshot;
+  }
+  if (!snapshot.stripeSubscriptionId || !snapshot.stripeCustomerId) {
+    throw new Error("Missing Stripe checkout subscription linkage");
+  }
+  const current = await retrieve(snapshot.stripeSubscriptionId);
+  if (
+    current.id !== snapshot.stripeSubscriptionId ||
+    getStripeId(current.customer) !== snapshot.stripeCustomerId
+  ) {
+    throw new Error("Stripe subscription does not match checkout");
+  }
+  return { ...snapshot, ...subscriptionFields(current) };
+}
+
+function subscriptionFields(subscription: Stripe.Subscription) {
+  const status = normalizeSubscriptionStatus(subscription.status);
+  const item = subscription.items.data[0];
+  const periodEnd = item?.current_period_end ??
+    (subscription as Stripe.Subscription & { current_period_end?: number })
+      .current_period_end;
+  return {
+    planTier: status === "active" || status === "trialing" ? "pro" : "freeAccount",
+    stripePriceId: item?.price.id,
+    subscriptionStatus: status,
+    currentPeriodEnd: toIsoFromUnix(periodEnd),
+    cancelAtPeriodEnd: subscription.cancel_at_period_end,
+  } as const;
+}
+
 export function mapStripeEventToBillingSnapshot(
   event: Pick<Stripe.Event, "id" | "type" | "data" | "created">,
   receivedAt = new Date(),
@@ -322,21 +363,12 @@ export function mapStripeEventToBillingSnapshot(
     case "customer.subscription.updated":
     case "customer.subscription.deleted": {
       const subscription = event.data.object as Stripe.Subscription;
-      const status = normalizeSubscriptionStatus(subscription.status);
 
       return {
         ...base,
-        planTier:
-          status === "active" || status === "trialing" ? "pro" : "freeAccount",
+        ...subscriptionFields(subscription),
         stripeCustomerId: result.stripeCustomerId,
         stripeSubscriptionId: result.stripeSubscriptionId,
-        stripePriceId: subscription.items.data[0]?.price.id,
-        subscriptionStatus: status,
-        currentPeriodEnd: toIsoFromUnix(
-          (subscription as Stripe.Subscription & { current_period_end?: number })
-            .current_period_end,
-        ),
-        cancelAtPeriodEnd: subscription.cancel_at_period_end,
       };
     }
     case "invoice.payment_succeeded": {
