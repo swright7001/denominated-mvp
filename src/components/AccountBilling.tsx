@@ -7,16 +7,29 @@ type AccountBillingState = Pick<BillingSnapshot, "subscriptionStatus" | "stripeC
   planTier: NonNullable<BillingSnapshot["planTier"]>;
 };
 
-export function AccountBilling({ account }: { account: AccountBillingState }) {
+const lifetimeAccess = "Lifetime includes Pro access for as long as Denominated offers the product.";
+
+export function AccountBilling({ account, showFree = false }: {
+  account: AccountBillingState;
+  showFree?: boolean;
+}) {
   const notice = getBillingStatusNotice(account);
   const paid = isProEntitled(account.planTier);
-  if (!paid && !notice) return null;
+  if (!paid && !notice) {
+    if (!showFree) return null;
+    return (
+      <>
+        <p className="mt-4">No active subscription on this account.</p>
+        {account.stripeCustomerId ? <BillingPortalButton /> : null}
+      </>
+    );
+  }
 
   if (!account.stripeCustomerId && !notice) {
     return (
       <p className="mt-5 text-sm leading-6 text-[var(--text-muted)]">
         {account.planTier === "lifetime"
-          ? "Your one-time Lifetime purchase is complete. You have permanent Pro access."
+          ? lifetimeAccess
           : "Your Pro access is active."}{" "}
         <Link className="text-[var(--accent-text)] underline" href="/support">
           Contact support for a receipt or billing help
@@ -37,7 +50,7 @@ export function AccountBilling({ account }: { account: AccountBillingState }) {
       ) : (
         <p className="text-sm leading-6 text-[var(--text-muted)]">
           {account.planTier === "lifetime"
-            ? "Your Lifetime access is permanent. Manage your billing details through Stripe."
+            ? lifetimeAccess
             : "Manage your subscription, payment method, and invoices securely through Stripe."}
         </p>
       )}

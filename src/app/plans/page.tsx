@@ -422,7 +422,7 @@ export default async function PlansPage() {
                 Refunds
               </Link>
               <Link className="text-[var(--accent-text)]" href="/billing">
-                Billing readiness
+                Manage billing
               </Link>
             </div>
           </section>

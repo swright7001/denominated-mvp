@@ -3,6 +3,27 @@ import test from "node:test";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { AccountBilling } from "../src/components/AccountBilling";
+import BillingPage, { metadata } from "../src/app/billing/page";
+
+test("the Portal return page offers customer help without provider diagnostics", () => {
+  const markup = renderToStaticMarkup(createElement(BillingPage));
+  assert.match(markup, /Manage your plan/);
+  for (const href of ["/plans", "/support", "/account", "/legal/refunds"]) {
+    assert.ok(markup.includes(`href="${href}"`));
+  }
+  assert.doesNotMatch(markup + JSON.stringify(metadata),
+    /launch readiness|provider setup|CLERK_SECRET_KEY|STRIPE_SECRET_KEY|manual signoff/i);
+});
+
+test("billing shows free account status and preserves access to past invoices", () => {
+  for (const stripeCustomerId of [undefined, "linked"]) {
+    const markup = renderToStaticMarkup(createElement(AccountBilling, {
+      account: { planTier: "freeAccount", stripeCustomerId }, showFree: true,
+    }));
+    assert.match(markup, /No active subscription/);
+    assert.equal(markup.includes("Open billing portal"), Boolean(stripeCustomerId));
+  }
+});
 
 function render(account: Parameters<typeof AccountBilling>[0]["account"]) {
   return renderToStaticMarkup(createElement(AccountBilling, { account }));
@@ -36,6 +57,7 @@ test("recovery and Lifetime suppress payment notices while retaining billing acc
     assert.match(markup, /Open billing portal/);
   }
   assert.doesNotMatch(lifetime, /subscription/);
+  assert.match(lifetime, /for as long as Denominated offers the product/);
 });
 
 test("paid owners without a Stripe customer get receipt help, not a broken portal", () => {
@@ -43,6 +65,9 @@ test("paid owners without a Stripe customer get receipt help, not a broken porta
     const markup = render({ planTier });
     assert.match(markup, /href="\/support"/);
     assert.doesNotMatch(markup, /Open billing portal/);
-    if (planTier === "lifetime") assert.match(markup, /permanent Pro access/);
+    if (planTier === "lifetime") {
+      assert.match(markup, /for as long as Denominated offers the product/);
+      assert.doesNotMatch(markup, /permanent|purchase is complete/);
+    }
   }
 });
