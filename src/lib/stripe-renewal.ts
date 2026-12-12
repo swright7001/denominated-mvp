@@ -2,6 +2,17 @@ import type Stripe from "stripe";
 
 type Renewal = { customerId: string; subscriptionId: string };
 
+export function subscriptionPeriodEnd(subscription: Stripe.Subscription) {
+  return subscription.items.data[0]?.current_period_end ??
+    (subscription as Stripe.Subscription & { current_period_end?: number }).current_period_end;
+}
+
+export function cancelsAtPeriodEnd(subscription: Stripe.Subscription) {
+  // The portal can set cancel_at to the item boundary without setting the flag.
+  return subscription.cancel_at_period_end ||
+    (subscription.cancel_at != null && subscription.cancel_at === subscriptionPeriodEnd(subscription));
+}
+
 // A paid Lifetime owner keeps the remainder of Pro. Never forgive invoices,
 // create credits or cancel a subscription selected by email.
 export async function stopLifetimeRenewal(
@@ -20,13 +31,13 @@ export async function stopLifetimeRenewal(
       ![env.STRIPE_PRO_MONTHLY_PRICE_ID, env.STRIPE_PRO_ANNUAL_PRICE_ID].includes(priceId)) {
     throw new Error("Subscription ownership or price mismatch");
   }
-  if (current.cancel_at_period_end || current.status === "canceled" ||
+  if (cancelsAtPeriodEnd(current) || current.status === "canceled" ||
       current.status === "incomplete_expired") return;
   const updated = await subscriptions.update(current.id, {
     cancel_at_period_end: true,
     proration_behavior: "none",
   }, { idempotencyKey: "lifetime:" + current.id + ":" + eventId });
-  if (!updated.cancel_at_period_end || updated.id !== current.id) {
+  if (!cancelsAtPeriodEnd(updated) || updated.id !== current.id) {
     throw new Error("Subscription renewal needs review");
   }
 }

@@ -84,6 +84,10 @@ test("Lifetime stops only the linked Pro renewal, without prorations and with sa
   await stop();
   await stop();
   await stop({ cancel_at_period_end: true });
+  await stop({
+    cancel_at_period_end: false, cancel_at: 1828630746,
+    items: { data: [{ ...subscription.items.data[0], current_period_end: 1828630746 }] },
+  });
   await stop({ status: "canceled" });
   for (const change of [{ customer: "other" }, { id: "other" }, { livemode: true }, { items: { data: [] } }]) {
     await assert.rejects(stop(change), /mismatch/);

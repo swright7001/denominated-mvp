@@ -350,6 +350,26 @@ test("Stripe subscription updates map status and period fields", () => {
   assert.equal(snapshot?.cancelAtPeriodEnd, true);
 });
 
+test("portal cancellation by timestamp preserves Pro and clears on reactivation", async () => {
+  const end = 1828630746;
+  const event = {
+    type: "customer.subscription.updated",
+    data: { object: {
+      id: "sub_test", customer: "cus_test", status: "active",
+      cancel_at: end, cancel_at_period_end: false,
+      items: { data: [{ price: { id: "price_test" }, quantity: 1, current_period_end: end }] },
+    } },
+  };
+  for (const cancel_at of [end, null, end + 86400]) {
+    const snapshot = await resolveStripeBillingSnapshot(event as never, {
+      ...stripeFixture(),
+      subscription: async () => ({ ...event.data.object, cancel_at }) as never,
+    }, prices);
+    assert.equal(snapshot?.planTier, "pro");
+    assert.equal(snapshot?.cancelAtPeriodEnd, cancel_at === end);
+  }
+});
+
 test("failed invoice maps to a past-due Free Account snapshot", () => {
   const snapshot = mapStripeEventToBillingSnapshot(
     {

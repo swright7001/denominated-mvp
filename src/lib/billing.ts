@@ -2,6 +2,7 @@ import type Stripe from "stripe";
 import { isValidEmail, normalizeEmail } from "./account";
 import { foundingDiscount, getCheckoutPlan, getCheckoutPriceId, parseCheckoutPlanId } from "./checkout";
 import type { PlanTier } from "./entitlements";
+import { cancelsAtPeriodEnd, subscriptionPeriodEnd } from "./stripe-renewal";
 
 type BillingPlanTier = Exclude<PlanTier, "noAccount">;
 
@@ -346,15 +347,12 @@ export async function resolveStripeBillingSnapshot(
 function subscriptionFields(subscription: Stripe.Subscription) {
   const status = normalizeSubscriptionStatus(subscription.status);
   const item = subscription.items.data[0];
-  const periodEnd = item?.current_period_end ??
-    (subscription as Stripe.Subscription & { current_period_end?: number })
-      .current_period_end;
   return {
     planTier: status === "active" || status === "trialing" ? "pro" : "freeAccount",
     stripePriceId: item?.price.id,
     subscriptionStatus: status,
-    currentPeriodEnd: toIsoFromUnix(periodEnd),
-    cancelAtPeriodEnd: subscription.cancel_at_period_end,
+    currentPeriodEnd: toIsoFromUnix(subscriptionPeriodEnd(subscription)),
+    cancelAtPeriodEnd: cancelsAtPeriodEnd(subscription),
   } as const;
 }
 
