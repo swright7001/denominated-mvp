@@ -122,11 +122,19 @@ creating a Checkout Session so the Stripe customer can map to a user.
 
 ## Checkout Session Requirements
 
+On the shared Stripe account, leave `client_reference_id` unset: another
+application interprets that field as a lead ID. New sessions use the
+`denominated_checkout=v2` marker, Convex account and reservation IDs, plan,
+price, tier and expected amount in server-generated metadata. Do not duplicate
+email or Clerk IDs in metadata. Only legacy sessions with the matching original
+account reference are accepted without the marker. The server checks the
+reservation and Stripe session before linking a customer. Account-wide event
+delivery still occurs; verify both destinations before allowing live traffic.
+
 Pro monthly and annual:
 
 - `mode: "subscription"`
 - One line item with the selected recurring Price ID
-- Attach authenticated user ID in `client_reference_id`
 - Include user ID and desired tier in `metadata`
 - Success URL should return to `/dashboard?checkout=success`
 - Cancel URL should return to `/plans?checkout=cancelled`
@@ -135,7 +143,6 @@ Lifetime:
 
 - `mode: "payment"`
 - One line item with the Lifetime Price ID
-- Attach authenticated user ID in `client_reference_id`
 - Include user ID and `entitlement_tier=lifetime` in `metadata`
 - Success URL should return to `/dashboard?checkout=success`
 - Cancel URL should return to `/plans?checkout=cancelled`

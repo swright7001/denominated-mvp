@@ -110,6 +110,47 @@ export function getCheckoutPlan(id: CheckoutPlanId) {
   return checkoutPlans[id];
 }
 
+// Other endpoints on this Stripe account interpret client_reference_id as a
+// lead. Keep the binding in Denominated metadata and the server reservation.
+export function checkoutMetadata(
+  plan: CheckoutPlan,
+  accountId: string,
+  reservationId: string,
+  priceId: string,
+  amount: number,
+) {
+  return {
+    ...plan.metadata,
+    denominated_checkout: "v2",
+    convex_account_id: accountId,
+    checkout_plan_id: plan.id,
+    stripe_price_id: priceId,
+    reservation_id: reservationId,
+    expected_amount: String(amount),
+  };
+}
+
+export function matchCheckoutSession(
+  session: Pick<Stripe.Checkout.Session, "metadata" | "client_reference_id" | "mode">,
+  env: Record<string, string | undefined> = process.env,
+) {
+  const meta = session.metadata;
+  const id = parseCheckoutPlanId(meta?.checkout_plan_id);
+  if (!id || !meta?.convex_account_id || !meta.reservation_id) return null;
+  const plan = getCheckoutPlan(id);
+  if (
+    session.mode !== plan.mode || meta.entitlement_tier !== plan.tier ||
+    meta.denominated_plan !== plan.metadata.denominated_plan ||
+    !meta.stripe_price_id || meta.stripe_price_id !== getCheckoutPriceId(plan, env)
+  ) return null;
+  // Legacy sessions must still carry their exact original reference.
+  if (meta.denominated_checkout === undefined) {
+    return session.client_reference_id === meta.convex_account_id ? plan : null;
+  }
+  return meta.denominated_checkout === "v2" && session.client_reference_id == null
+    ? plan : null;
+}
+
 export function verifiedCheckoutEmail(
   primary: { emailAddress: string; verification: { status: string | null } | null } | null | undefined,
 ) {

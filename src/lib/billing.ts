@@ -1,6 +1,6 @@
 import type Stripe from "stripe";
 import { isValidEmail, normalizeEmail } from "./account";
-import { foundingDiscount, getCheckoutPlan, getCheckoutPriceId, parseCheckoutPlanId } from "./checkout";
+import { foundingDiscount, matchCheckoutSession } from "./checkout";
 import type { PlanTier } from "./entitlements";
 import { cancelsAtPeriodEnd, subscriptionPeriodEnd } from "./stripe-renewal";
 
@@ -294,16 +294,8 @@ export async function resolveStripeBillingSnapshot(
     event.type === "checkout.session.async_payment_succeeded";
   if (checkout) {
     const session = event.data.object as Stripe.Checkout.Session;
-    const planId = parseCheckoutPlanId(session.metadata?.checkout_plan_id);
-    if (!planId) return null;
-    const plan = getCheckoutPlan(planId);
-    if (
-      plan.mode !== session.mode || plan.tier !== snapshot.planTier ||
-      !snapshot.stripePriceId ||
-      snapshot.stripePriceId !== getCheckoutPriceId(plan, env) ||
-      !snapshot.convexAccountId ||
-      session.client_reference_id !== snapshot.convexAccountId
-    ) return null;
+    const plan = matchCheckoutSession(session, env);
+    if (!plan || plan.tier !== snapshot.planTier || !snapshot.convexAccountId) return null;
 
     if (!snapshot.stripeCustomerId) throw new Error("Missing Stripe customer");
     const expected = Number(session.metadata?.expected_amount);

@@ -5,6 +5,7 @@ import { api } from "../../../../../convex/_generated/api";
 import { normalizeEmail } from "@/lib/account";
 import { isClerkConfigured } from "@/lib/auth";
 import {
+  checkoutMetadata,
   getCheckoutAccountConflict,
   getCheckoutCustomer,
   getCheckoutPlan,
@@ -13,6 +14,7 @@ import {
   getStripeTaxCheckoutConfig,
   isPaidCheckoutEnabled,
   lifetimeOffer,
+  matchCheckoutSession,
   matchesCheckoutPrice,
   paidCheckoutEnabledEnvVar,
   parseCheckoutPlanId,
@@ -213,19 +215,9 @@ export async function POST(request: Request) {
     mode: plan.mode,
     integration_identifier: "denominated_checkout_pvnbhqkr",
     ...getCheckoutCustomer(plan, accountEmail, account.stripeCustomerId),
-    client_reference_id: account._id,
     line_items: [{ price: priceId, quantity: 1 }],
     ...getStripeTaxCheckoutConfig(account.stripeCustomerId),
-    metadata: {
-      ...plan.metadata,
-      account_email: accountEmail,
-      convex_account_id: account._id,
-      clerk_user_id: userId,
-      checkout_plan_id: plan.id,
-      stripe_price_id: priceId,
-      reservation_id: reservation.id,
-      expected_amount: String(amount),
-    },
+    metadata: checkoutMetadata(plan, account._id, reservation.id, priceId, amount),
     success_url: `${origin}/dashboard?checkout=success&plan=${plan.id}`,
     cancel_url: `${origin}/plans?checkout=cancelled&plan=${plan.id}`,
   }, { idempotencyKey: "checkout:" + reservation.id }).catch(() => null);
@@ -235,7 +227,10 @@ export async function POST(request: Request) {
       error: "This checkout has ended. Check your account before starting a new one.",
     }, { status: 409 });
   }
-  if (!session?.url || session.client_reference_id !== account._id ||
+  if (!session?.url || matchCheckoutSession(session)?.id !== plan.id ||
+      session.metadata?.convex_account_id !== account._id ||
+      session.metadata.reservation_id !== reservation.id ||
+      session.metadata.expected_amount !== String(amount) ||
       session.currency !== "usd" || session.amount_subtotal !== plan.amountCents ||
       session.total_details?.amount_discount !== plan.amountCents - amount) {
     return NextResponse.json(

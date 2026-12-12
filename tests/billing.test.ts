@@ -1,5 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { checkoutMetadata, checkoutPlans, matchCheckoutSession } from "../src/lib/checkout";
 import {
   getBillingStatusNotice,
   getMissingBillingPortalAuthEnvVars,
@@ -236,6 +237,26 @@ function stripeFixture(status = "active", priceId = "price_test", customer = "cu
   };
 }
 
+test("shared Stripe metadata is scoped to the plan and does not duplicate identity fields", () => {
+  for (const plan of Object.values(checkoutPlans)) {
+    const priceId = prices[plan.priceEnvVar as keyof typeof prices];
+    const metadata = checkoutMetadata(plan, "owner", "reservation", priceId, plan.amountCents);
+    const session = { mode: plan.mode, metadata, client_reference_id: null };
+    assert.equal(matchCheckoutSession(session, prices), plan);
+    for (const key of ["account_email", "clerk_user_id", "leadId"]) {
+      assert.equal(key in metadata, false);
+    }
+    assert.equal(matchCheckoutSession({ ...session, client_reference_id: "owner" }, prices), null);
+    const invalid: Record<string, string>[] = [
+      { denominated_checkout: "unknown" }, { denominated_plan: "other" },
+      { stripe_price_id: "foreign" }, { reservation_id: "" }, { convex_account_id: "" },
+    ];
+    for (const change of invalid) {
+      assert.equal(matchCheckoutSession({ ...session, metadata: { ...metadata, ...change } }, prices), null);
+    }
+  }
+});
+
 test("late checkout uses current subscription state and retains the owner's account", async () => {
   const event = {
     type: "checkout.session.completed",
@@ -245,7 +266,7 @@ test("late checkout uses current subscription state and retains the owner's acco
       currency: "usd", amount_subtotal: 299, total_details: { amount_discount: 0 },
       subscription: "sub_test", customer: "cus_test",
       metadata: {
-        entitlement_tier: "pro", convex_account_id: "owner",
+        denominated_plan: "pro", entitlement_tier: "pro", convex_account_id: "owner",
         checkout_plan_id: "proMonthly", stripe_price_id: "price_test",
         reservation_id: "r1", expected_amount: "299",
       },
@@ -272,12 +293,8 @@ test("only a paid matching Lifetime checkout or delayed success grants access", 
     data: { object: {
       id: "cs_once", customer: "cus_once", mode: "payment", payment_status: "paid",
       currency: "usd", amount_subtotal: 8900, total_details: { amount_discount: 3000 },
-      client_reference_id: "owner",
-      metadata: {
-        entitlement_tier: "lifetime", convex_account_id: "owner",
-        checkout_plan_id: "lifetime", stripe_price_id: "price_lifetime",
-        reservation_id: "r2", expected_amount: "5900",
-      },
+      client_reference_id: null,
+      metadata: checkoutMetadata(checkoutPlans.lifetime, "owner", "r2", "price_lifetime", 5900),
       ...overrides,
     } },
   } as never);

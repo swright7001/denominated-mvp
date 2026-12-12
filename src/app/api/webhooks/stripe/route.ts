@@ -9,6 +9,7 @@ import {
   type StripeBillingSnapshot,
 } from "@/lib/billing";
 import { createStripeClient, stripeKeyMatchesEnvironment } from "@/lib/stripe";
+import { matchCheckoutSession } from "@/lib/checkout";
 import { stopLifetimeRenewal } from "@/lib/stripe-renewal";
 
 type ConvexStripeBillingSnapshot = Omit<
@@ -69,7 +70,8 @@ export async function POST(request: Request) {
       ? event.data.object as Stripe.Checkout.Session : null;
     const reservationId = session?.metadata?.reservation_id as Id<"checkoutReservations"> | undefined;
     if (session && reservationId && session.payment_status === "unpaid" &&
-        (event.type === "checkout.session.expired" || event.type === "checkout.session.async_payment_failed")) {
+        (event.type === "checkout.session.expired" || event.type === "checkout.session.async_payment_failed") &&
+        matchCheckoutSession(session)) {
       await fetchMutation(api.billing.releaseUnpaidCheckout, {
         syncSecret, id: reservationId, sessionId: session.id,
       });
