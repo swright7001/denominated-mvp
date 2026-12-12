@@ -12,7 +12,6 @@ be the literal value `true`.
 
 | Environment variable | Evidence required before setting it |
 | --- | --- |
-| `DENOMINATED_VERIFIED_COMMERCIAL_PROJECT_ID` | Verified commercial hosting project from DEN-147 below. Must match Vercel's system-provided `VERCEL_PROJECT_ID`. |
 | `DENOMINATED_STRIPE_BRANDING_CONFIRMED` | Stripe Checkout and Billing Portal show Denominated branding, support details, and accurate legal identity. |
 | `DENOMINATED_LEGAL_SIGNOFF` | The owner or a qualified legal professional has approved the paid Terms, Privacy, and Refund policies. |
 | `DENOMINATED_OPERATOR_NAME` | Accurate legal/operator identity for the published policies. |
@@ -78,31 +77,12 @@ Production readiness validates provider values, not only their presence:
 - The legal effective date must be a real `YYYY-MM-DD` date, and the support
   email/URL pair must pass the same validation used by `/support`.
 
-## Commercial hosting (DEN-147)
+## Hosting review (DEN-147)
 
-The existing free site's shared team was on [Hobby](https://vercel.com/legal/terms)
-at the preflight check. Do not activate sales there. Get owner approval for
-the host, cost, spend controls and any transfer before making changes. Do
-not upgrade unrelated projects. Moving off Vercel requires a separate review
-of environment detection, billing, reports, authentication and webhooks.
-
-With checkout still off, use the authenticated Vercel CLI for a read-only check:
-
-```sh
-node --import tsx scripts/verify-commercial-hosting.ts "$VERCEL_TEAM_SLUG"
-```
-
-Require exit 0. The production domain must map directly to the ready production
-deployment of `denominated-mvp` on that team with an active non-trial Pro or
-Enterprise plan. Confirm the actual contract and spend alerts, test domain,
-auth, data bindings, webhook and rollback paths, then record the evidence on
-DEN-102 before setting the verified project ID in Production only. Never set
-the system project ID yourself. Recheck after deployment and before opening.
-
-The project ID is an operator attestation, not continuous plan monitoring.
-Before any owner, plan or host change, disable checkout, clear the attestation,
-redeploy and verify new purchases are blocked. Recheck eligibility from scratch.
-Existing webhook processing and portal access do not require this signoff.
+Before opening sales, confirm that the production host permits commercial use
+and record the decision on DEN-102. Check the [hosting terms](https://vercel.com/legal/terms)
+again after an ownership, host or plan change. This is a manual review, not
+a checkout setting. Get owner approval for any expense or project transfer.
 
 ## Release sequence
 
