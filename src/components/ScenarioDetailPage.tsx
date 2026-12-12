@@ -1,4 +1,3 @@
-import Image from "next/image";
 import { PriceBenchmark } from "@/components/PriceBenchmark";
 import Link from "next/link";
 import { ArrowLeft, ArrowRight } from "lucide-react";
@@ -50,7 +49,7 @@ export async function ScenarioDetailPage({
         />
       )}
       <section className="container grid min-w-0 gap-6 py-12 lg:grid-cols-[minmax(0,1fr)_360px]">
-        <article className="panel min-w-0 rounded-lg p-6 sm:p-8">
+        <article className="min-w-0 lg:pr-6">
           <Link
             className="mb-8 inline-flex items-center gap-2 text-sm text-[var(--accent-text)]"
             href="/examples"
@@ -65,21 +64,16 @@ export async function ScenarioDetailPage({
             {landingContent?.intro ?? liveScenario.shortDescription}
           </p>
           <BTCPriceStatus btcPrice={btcPrice} className="mt-6" />
-          <div className="mt-6"><PriceBenchmark slug={scenario.slug} detail /></div>
+          <div className="mt-6">
+            <PriceBenchmark slug={scenario.slug} detail />
+          </div>
 
-          {liveScenario.image && (
-            <div className="relative mt-8 aspect-[16/7] overflow-hidden rounded-lg border border-[var(--accent-line)] bg-[var(--surface-image)]">
-              <Image
-                src={liveScenario.image}
-                alt=""
-                fill
-                priority
-                sizes="(min-width: 1024px) 760px, 100vw"
-                className="object-cover opacity-85"
-              />
-              <div className="absolute inset-0 bg-gradient-to-r from-[#080807]/35 via-transparent to-[#080807]/25" />
-            </div>
-          )}
+          <Link
+            href={"/calculator?preset=" + scenario.slug}
+            className="copper-button mt-7 inline-flex items-center gap-3 px-6 py-3"
+          >
+            Run this scenario <ArrowRight size={18} />
+          </Link>
 
           <div className="my-8 grid min-w-0 gap-5 border-y border-[var(--neutral-line-soft)] py-8 sm:grid-cols-2">
             <div className="min-w-0">
@@ -92,7 +86,9 @@ export async function ScenarioDetailPage({
                 </span>
               </p>
               <p className="mt-2 break-words text-[var(--text-muted)]">
-                At {formatCurrency(liveScenario.currentBTCPriceUSD, currencyCode)} BTC
+                At{" "}
+                {formatCurrency(liveScenario.currentBTCPriceUSD, currencyCode)}{" "}
+                BTC
               </p>
             </div>
             <div className="min-w-0">
@@ -122,9 +118,10 @@ export async function ScenarioDetailPage({
             <p className="mt-4 leading-7 text-[var(--text-muted)]">
               Today, {liveScenario.itemName} costs{" "}
               {formatBTC(result.currentItemCostBTC)} BTC. If the item rises to{" "}
-              {formatCurrency(result.futureItemPriceUSD, currencyCode)} and Bitcoin reaches{" "}
-              {formatCurrency(result.futureBTCPriceUSD, currencyCode)}, the same expense costs{" "}
-              {formatBTC(result.futureItemCostBTC)} BTC.
+              {formatCurrency(result.futureItemPriceUSD, currencyCode)} and
+              Bitcoin reaches{" "}
+              {formatCurrency(result.futureBTCPriceUSD, currencyCode)}, the same
+              expense costs {formatBTC(result.futureItemCostBTC)} BTC.
             </p>
           </div>
         </article>
@@ -173,7 +170,7 @@ export async function ScenarioDetailPage({
               </h2>
             </div>
             <Link
-              href={buildScenarioCalculatorPath(scenario)}
+              href={buildScenarioCalculatorPath(liveScenario)}
               className="copper-button inline-flex min-h-12 items-center justify-center gap-2 rounded-lg px-5 py-3 font-medium"
             >
               Edit this scenario <ArrowRight size={18} />
@@ -203,9 +200,9 @@ export async function ScenarioDetailPage({
 
           <p className="max-w-4xl text-sm leading-6 text-[var(--text-subtle)]">
             This tool is educational only. It does not provide financial advice.
-            Future Bitcoin prices, inflation rates, and item prices are assumptions,
-            not guarantees. Results are illustrative and can change as the BTC price
-            and your inputs change.
+            Future Bitcoin prices, inflation rates, and item prices are
+            assumptions, not guarantees. Results are illustrative and can change
+            as the BTC price and your inputs change.
           </p>
         </section>
       )}

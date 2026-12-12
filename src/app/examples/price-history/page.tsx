@@ -13,7 +13,7 @@ export default function PriceHistoryPage() {
   const dates = [...new Set(records.map((record) => record.recordedDate))];
   return <Layout><section className="container min-w-0 py-12">
     <p className="eyebrow">The example library</p>
-    <h1 className="mt-3 text-4xl font-medium md:text-6xl">Price history</h1>
+    <h1 className="mt-3 text-4xl font-medium md:text-6xl">Price <em>history</em></h1>
     <p className="my-5 max-w-3xl leading-7 text-[var(--text-muted)]">A running record of changes to our example prices, newest first. Dollar and percentage differences compare Denominated USD presets. They are not annual inflation or proven market price changes. Source coverage and definitions can change.</p>
     <ExampleLibraryNav history />
     {dates.map((date) => <section key={date} aria-labelledby={`date-${date}`} className="mb-10">

@@ -1,7 +1,9 @@
 import { formatCurrency, normalizeCurrencyCode } from "./currency";
 import { ScenarioInput, ScenarioResult } from "./types";
+import { normalizeScenario } from "./scenario-validation";
 
 export function calculateScenario(input: ScenarioInput): ScenarioResult {
+  input = normalizeScenario(input);
   const years = Math.max(0, Number(input.years) || 0);
   const itemInflation = (Number(input.itemInflationRate) || 0) / 100;
   const btcGrowth = (Number(input.btcGrowthRate) || 0) / 100;
@@ -49,22 +51,31 @@ export function formatBTC(value: number) {
   return value.toFixed(4);
 }
 
+export function duration(years: number) {
+  return years + (years === 1 ? " year" : " years");
+}
+
+export function bitcoinChange(percent: number) {
+  if (Math.abs(percent) < 0.05) return "no change";
+  return `${Math.abs(percent).toFixed(1)}% ${percent < 0 ? "cheaper" : "more expensive"}`;
+}
+
 export function getChangeCopy(percent: number) {
+  if (Math.abs(percent) < 0.05) return "No change in Bitcoin terms.";
   const direction = percent < 0 ? "cheaper" : "more expensive";
   return `This became ${Math.abs(percent).toFixed(1)}% ${direction} in Bitcoin terms.`;
 }
 
 export function buildTweet(input: ScenarioInput, result: ScenarioResult) {
-  const direction =
-    result.btcCostChangePercent < 0 ? "cheaper" : "more expensive";
+  const change = bitcoinChange(result.btcCostChangePercent);
 
   const currencyCode = normalizeCurrencyCode(input.currencyCode);
 
   return `Today, ${input.itemName} costs ${formatBTC(result.currentItemCostBTC)} BTC (${formatCurrency(input.currentItemPriceUSD, currencyCode)}).
 
-In ${input.years} years, it could cost ${formatBTC(result.futureItemCostBTC)} BTC.
+In ${duration(input.years)}, it could cost ${formatBTC(result.futureItemCostBTC)} BTC.
 
-That means it became ${Math.abs(result.btcCostChangePercent).toFixed(1)}% ${direction} in Bitcoin terms.
+${change === "no change" ? "That means no change" : `That means it became ${change}`} in Bitcoin terms.
 
 That's purchasing power.
 

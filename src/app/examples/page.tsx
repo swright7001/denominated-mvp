@@ -39,7 +39,7 @@ export default async function ExamplesPage() {
           <div>
             <p className="eyebrow">Examples</p>
             <h1 className="mt-3 text-4xl font-medium text-[var(--text-primary)] md:text-6xl">
-              Life changes. So do prices.
+              Life changes. <em>So do prices.</em>
             </h1>
             <p className="mt-4 max-w-2xl text-lg leading-8 text-[var(--text-muted)]">
               Explore everyday costs with sourced benchmarks, transparent assumptions,

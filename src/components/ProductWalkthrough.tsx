@@ -86,7 +86,7 @@ export function ProductWalkthrough({
                 >
                   <Icon className="mt-0.5 shrink-0 text-[var(--accent-text)]" size={19} />
                   <span>
-                    <span className="block text-xs uppercase tracking-[0.14em] text-[var(--accent-text)]">
+                    <span className="block text-xs font-medium text-[var(--accent-text)]">
                       {step.eyebrow}
                     </span>
                     <span className="mt-1 block font-medium">{step.title}</span>

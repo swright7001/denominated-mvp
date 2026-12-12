@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import {
   getCheckoutPlan,
   getCheckoutAccountConflict,
+  getCheckoutCustomer,
   getCheckoutPriceId,
   getMissingAuthenticatedCheckoutEnvVars,
   getMissingCheckoutEnvVars,
@@ -26,6 +27,24 @@ test("checkout plans map to Stripe modes and entitlement tiers", () => {
   assert.equal(getCheckoutPlan("proAnnual").mode, "subscription");
   assert.equal(getCheckoutPlan("lifetime").mode, "payment");
   assert.equal(getCheckoutPlan("lifetime").tier, "lifetime");
+});
+
+test("only new Lifetime buyers need explicit Stripe customer creation", () => {
+  const email = "test@example.com";
+  const lifetime = getCheckoutPlan("lifetime");
+  assert.deepEqual(getCheckoutCustomer(lifetime, email), {
+    customer_email: email,
+    customer_creation: "always",
+  });
+  for (const id of ["proMonthly", "proAnnual", "lifetime"] as const) {
+    const plan = getCheckoutPlan(id);
+    assert.deepEqual(getCheckoutCustomer(plan, email, "cus_existing"), {
+      customer: "cus_existing",
+    });
+    if (id !== "lifetime") {
+      assert.deepEqual(getCheckoutCustomer(plan, email), { customer_email: email });
+    }
+  }
 });
 
 test("checkout env helpers resolve configured and missing values", () => {

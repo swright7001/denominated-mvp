@@ -79,6 +79,18 @@ export function getCheckoutPlan(id: CheckoutPlanId) {
   return checkoutPlans[id];
 }
 
+export function getCheckoutCustomer(
+  plan: CheckoutPlan,
+  email: string,
+  customerId?: string,
+) {
+  if (customerId) return { customer: customerId };
+  // Unlike subscriptions, one-time payments default to guest checkout.
+  return plan.mode === "payment"
+    ? { customer_email: email, customer_creation: "always" as const }
+    : { customer_email: email };
+}
+
 export function getCheckoutPriceId(
   plan: CheckoutPlan,
   env: Record<string, string | undefined> = process.env,

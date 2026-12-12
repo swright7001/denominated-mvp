@@ -1,4 +1,5 @@
-import { formatBTC } from "./calculations";
+import { scenarioLimits } from "./scenario-validation";
+import { bitcoinChange, duration, formatBTC } from "./calculations";
 import type { ScenarioInput, ScenarioResult } from "./types";
 
 export const shareImageSize = {
@@ -6,21 +7,15 @@ export const shareImageSize = {
   height: 630,
 };
 
-export function isShareImageScenarioSafe(scenario: ScenarioInput) {
-  return (
-    scenario.years <= 100 &&
-    scenario.currentItemPriceUSD <= 1_000_000_000_000_000 &&
-    scenario.currentBTCPriceUSD <= 1_000_000_000_000_000 &&
-    scenario.itemInflationRate <= 1_000 &&
-    scenario.btcGrowthRate <= 1_000
-  );
+export function isShareImageScenarioSafe(input: ScenarioInput) {
+ return Object.entries(scenarioLimits).every(([key,{min,max}])=>{
+ const n=input[key as keyof typeof scenarioLimits];
+ return Number.isFinite(n) && n >= min && n <= max && (key!=="years" || Number.isInteger(n));
+ });
 }
 
 export function shareImageAlt(scenario: ScenarioInput, result: ScenarioResult) {
-  const direction =
-    result.btcCostChangePercent < 0 ? "cheaper" : "more expensive";
-
-  return `${scenario.itemName}: ${formatBTC(result.currentItemCostBTC)} BTC today and ${formatBTC(result.futureItemCostBTC)} BTC in ${scenario.years} years, ${Math.abs(result.btcCostChangePercent).toFixed(1)}% ${direction} in Bitcoin terms.`;
+  return `${scenario.itemName}: ${formatBTC(result.currentItemCostBTC)} BTC today and ${formatBTC(result.futureItemCostBTC)} BTC in ${duration(scenario.years)}, ${bitcoinChange(result.btcCostChangePercent)} in Bitcoin terms.`;
 }
 
 export function ShareImage({
@@ -30,8 +25,6 @@ export function ShareImage({
   scenario: ScenarioInput;
   result: ScenarioResult;
 }) {
-  const direction =
-    result.btcCostChangePercent < 0 ? "cheaper" : "more expensive";
   const titleFontSize =
     scenario.itemName.length > 60
       ? 38
@@ -132,7 +125,7 @@ export function ShareImage({
             }}
           />
           <Metric
-            label={`In ${scenario.years} years`}
+            label={`In ${duration(scenario.years)}`}
             value={`${formatBTC(result.futureItemCostBTC)} BTC`}
           />
         </div>
@@ -155,7 +148,7 @@ export function ShareImage({
             fontWeight: 650,
           }}
         >
-          {Math.abs(result.btcCostChangePercent).toFixed(1)}% {direction} in
+          {bitcoinChange(result.btcCostChangePercent)} in
           Bitcoin terms
         </div>
         <div style={{ color: "#8f8172", fontSize: 15 }}>
