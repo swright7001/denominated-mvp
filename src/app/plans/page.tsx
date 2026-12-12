@@ -17,6 +17,7 @@ import {
   isPaidCheckoutEnabled, lifetimeOffer, type CheckoutPlanId,
 } from "@/lib/checkout";
 import { shouldBlockProductionPaidCheckout } from "@/lib/production-readiness";
+import { planEntitlements } from "@/lib/entitlements";
 import { absoluteUrl } from "@/lib/site";
 
 export const metadata: Metadata = {
@@ -79,10 +80,10 @@ const tiers = [
     name: "Lifetime",
     eyebrow: "Founder option",
     price: formatPlanPrice(checkoutPlans.lifetime.amountCents),
-    cadence: "one-time access",
+    cadence: "one-time payment",
     icon: Infinity,
-    summary: "Full Pro ownership forever.",
-    body: "Everything in Pro, plus lifetime access to future premium tools unless a later launch explicitly excludes them.",
+    summary: planEntitlements.lifetime.positioning,
+    body: "All Pro features for as long as Denominated offers the product. Future tools are included unless marked separately at launch.",
     cta: "View Lifetime Fit",
     href: "#matrix",
     featured: false,

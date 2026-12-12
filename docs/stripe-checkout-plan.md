@@ -42,7 +42,7 @@ Recommended Stripe metadata:
 
 ### Product: Denominated Lifetime
 
-One-time purchase for full Pro ownership forever.
+One-time payment for Pro access for the life of the product, with no recurring fee.
 
 - Standard one-time price: `$89`.
 - First 168 hours from paid launch: `FOUNDING30` automatically applies a
