@@ -8,11 +8,13 @@ import { trackProductEvent } from "@/lib/product-analytics";
 
 type CheckoutButtonProps = {
   planId: CheckoutPlanId;
+  expectedAmount: number;
   featured?: boolean;
 };
 
 export function CheckoutButton({
   planId,
+  expectedAmount,
   featured = false,
 }: CheckoutButtonProps) {
   const plan = getCheckoutPlan(planId);
@@ -28,7 +30,7 @@ export function CheckoutButton({
       const response = await fetch("/api/checkout/stripe", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ planId }),
+        body: JSON.stringify({ planId, expectedAmount }),
       });
       const payload = (await response.json()) as {
         url?: string;

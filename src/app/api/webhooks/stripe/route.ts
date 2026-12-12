@@ -9,6 +9,7 @@ import {
   type StripeBillingSnapshot,
 } from "@/lib/billing";
 import { createStripeClient, stripeKeyMatchesEnvironment } from "@/lib/stripe";
+import { stopLifetimeRenewal } from "@/lib/stripe-renewal";
 
 type ConvexStripeBillingSnapshot = Omit<
   StripeBillingSnapshot,
@@ -63,6 +64,16 @@ export async function POST(request: Request) {
   }
 
   try {
+    const syncSecret = process.env.DENOMINATED_STRIPE_WEBHOOK_SYNC_SECRET!;
+    const session = event.type.startsWith("checkout.session.")
+      ? event.data.object as Stripe.Checkout.Session : null;
+    const reservationId = session?.metadata?.reservation_id as Id<"checkoutReservations"> | undefined;
+    if (session && reservationId && session.payment_status === "unpaid" &&
+        (event.type === "checkout.session.expired" || event.type === "checkout.session.async_payment_failed")) {
+      await fetchMutation(api.billing.releaseUnpaidCheckout, {
+        syncSecret, id: reservationId, sessionId: session.id,
+      });
+    }
     const snapshot = await resolveStripeBillingSnapshot(event, {
       subscription: (id) => stripe.subscriptions.retrieve(id),
       lifetimePrice: async (id) => {
@@ -74,10 +85,16 @@ export async function POST(request: Request) {
     });
     const result = snapshot
       ? await fetchMutation(api.billing.syncFromStripeWebhook, {
-        syncSecret: process.env.DENOMINATED_STRIPE_WEBHOOK_SYNC_SECRET!,
+        syncSecret, reservationId, sessionId: session?.id,
+        amount: session ? Number(session.metadata?.expected_amount) : undefined,
         snapshot: toConvexStripeBillingSnapshot(snapshot),
       })
       : null;
+    // If Stripe is unavailable, return 503. On retry Convex returns the
+    // outstanding renewal without reapplying the entitlement.
+    if (result?.renewal) {
+      await stopLifetimeRenewal(stripe.subscriptions, result.renewal, event.id);
+    }
     console.info("stripe_webhook_received", {
       eventId: event.id,
       eventType: event.type,

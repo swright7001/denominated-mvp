@@ -57,8 +57,8 @@ Create test-mode products and prices only.
 
 ### Product: Denominated Pro
 
-- Monthly recurring price: `$7/month`
-- Annual recurring price: `$59/year`
+- Monthly recurring price: `$2.99/month`
+- Annual recurring price: `$29/year`
 
 Recommended price metadata:
 
@@ -70,7 +70,11 @@ Recommended price metadata:
 
 ### Product: Denominated Lifetime
 
-- One-time price: `$99` launch test value
+- One-time price: `$89`, $59 during the test offer
+- Use a once-only $30 USD off coupon restricted to the Lifetime product.
+  Create a FOUNDING30 promotion code, unrestricted by customer, with an
+  expiry exactly 168 hours after the sandbox `DENOMINATED_PAID_LAUNCH_AT`
+  UTC timestamp. Set `STRIPE_FOUNDING_PROMOTION_CODE_ID` to its promo ID.
 
 Recommended price metadata:
 
@@ -92,6 +96,8 @@ Subscribe to:
 
 - `checkout.session.completed`
 - `checkout.session.async_payment_succeeded`
+- `checkout.session.async_payment_failed`
+- `checkout.session.expired`
 - `customer.subscription.created`
 - `customer.subscription.updated`
 - `customer.subscription.deleted`

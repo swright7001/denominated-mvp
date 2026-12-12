@@ -69,6 +69,8 @@ prices, and webhook secrets until the paid launch is approved.
 8. Subscribe the webhook endpoint to:
    - `checkout.session.completed`
    - `checkout.session.async_payment_succeeded`
+   - `checkout.session.async_payment_failed`
+   - `checkout.session.expired`
    - `customer.subscription.created`
    - `customer.subscription.updated`
    - `customer.subscription.deleted`
@@ -130,6 +132,12 @@ Use a fresh test user and Stripe test card data.
 25. Test delayed success and failure. An unpaid completion, standalone invoice
     or redirect cannot grant access. Replay a delivered event after a later
     downgrade and confirm the downgrade persists.
+26. On a linked Pro test customer, confirm an abandoned Lifetime upgrade
+    leaves renewal untouched. On settlement, verify Lifetime access and
+    cancellation at period end without a refund. Verify past-due users
+    recover via Billing without a second subscription. Confirm the
+    [launch offer](./paid-v2-provider-setup-worksheet.md#product-denominated-lifetime)
+    applies only to Lifetime and matches the quoted amount.
 
 ## Production Promotion Gate
 

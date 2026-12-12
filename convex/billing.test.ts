@@ -65,12 +65,52 @@ test("a delayed Lifetime purchase survives subsequent subscription changes", asy
   const { t, checkout, failed, account } = await setup();
   const sync = api.billing.syncFromStripeWebhook;
   await t.mutation(sync, { syncSecret, snapshot: checkout });
-  await t.mutation(sync, { syncSecret, snapshot: {
+  const lifetime = {
     ...checkout, stripeEventId: "evt_lifetime", stripeEventType: "checkout.session.async_payment_succeeded",
     stripeSubscriptionId: undefined, subscriptionStatus: undefined, planTier: "lifetime",
     lifetimePurchasedAt: checkout.billingUpdatedAt, lastWebhookAction: "grant-lifetime",
-  } });
+  } as const;
+  const result = await t.mutation(sync, { syncSecret, snapshot: lifetime });
+  expect(result?.renewal).toEqual({ customerId: "cus_owner", subscriptionId: "sub_owner" });
+  const retry = await t.mutation(sync, { syncSecret, snapshot: lifetime });
+  expect(retry).toEqual({ ...result, duplicate: true });
   expect((await account())?.stripeSubscriptionId).toBe("sub_owner");
   await t.mutation(sync, { syncSecret, snapshot: failed });
   expect(await account()).toMatchObject({ planTier: "lifetime", subscriptionStatus: "past_due" });
+  await t.mutation(sync, { syncSecret, snapshot: {
+    ...failed, stripeEventId: "evt_end", cancelAtPeriodEnd: true,
+  } });
+  expect((await t.mutation(sync, { syncSecret, snapshot: lifetime }))?.renewal).toBeNull();
+});
+
+test("one checkout per account across concurrent tabs and plans; retries share one session", async () => {
+  const { t, checkout, account } = await setup();
+  const args = {
+    syncSecret, accountId: checkout.convexAccountId, planId: "proMonthly",
+    priceId: checkout.stripePriceId, amount: 299,
+  } as const;
+  const reserve = () => t.mutation(api.billing.reserveCheckout, args);
+  const [one, two] = await Promise.all([reserve(), reserve()]);
+  expect(one).toEqual(two);
+  expect(one).not.toBeNull();
+  const id = one!.id;
+  expect(await t.mutation(api.billing.reserveCheckout, {
+    ...args, priceId: "price_other", amount: 2900, planId: "proAnnual",
+  })).toBeNull();
+  await t.mutation(api.billing.recordCheckoutSession, { syncSecret, id, sessionId: "cs_one" });
+  expect((await reserve())?.sessionId).toBe("cs_one");
+  await t.mutation(api.billing.releaseUnpaidCheckout, { syncSecret, id, sessionId: "cs_other" });
+  expect((await reserve())?.id).toBe(id);
+  await t.mutation(api.billing.releaseUnpaidCheckout, { syncSecret, id, sessionId: "cs_one" });
+  const next = await reserve();
+  expect(next?.id).not.toBe(id);
+  expect((await account())?.planTier).toBe("freeAccount");
+  await t.mutation(api.billing.recordCheckoutSession, { syncSecret, id: next!.id, sessionId: "cs_next" });
+  const settle = (amount: number) => t.mutation(api.billing.syncFromStripeWebhook, {
+    syncSecret, reservationId: next!.id, sessionId: "cs_next", amount, snapshot: checkout,
+  });
+  await expect(settle(1)).rejects.toThrow(/Invalid checkout/);
+  await settle(299);
+  expect((await account())?.planTier).toBe("pro");
+  expect(await reserve()).toBeNull();
 });

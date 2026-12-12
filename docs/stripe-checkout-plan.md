@@ -24,8 +24,8 @@ Create three Stripe Prices under two Stripe Products.
 
 Recurring subscription for the full recurring-use product.
 
-- Monthly price: `$7/month`
-- Annual price: `$59/year`
+- Monthly price: `$2.99/month`
+- Annual price: `$29/year`
 - Stripe billing mode: subscription
 - App tier after active payment: `pro`
 - App tier when canceled at period end but still active: `pro` until
@@ -44,8 +44,11 @@ Recommended Stripe metadata:
 
 One-time purchase for full Pro ownership forever.
 
-- Launch price placeholder: `$99`
-- Standard price placeholder later: `$149-$249`
+- Standard one-time price: `$89`.
+- First 168 hours from paid launch: `FOUNDING30` automatically applies a
+  product-restricted $30 discount ($59 before applicable taxes). Validate the
+  promotion in Stripe before creating the session. Reject a stale browser
+  quote instead of silently charging the higher price.
 - Stripe billing mode: payment
 - App tier after completed payment: `lifetime`
 - App tier after subscription cancellations or failed Pro payments:
@@ -146,6 +149,8 @@ Handle Stripe webhooks server-side and verify signatures with
 | --- | --- |
 | `checkout.session.completed` | Link a paid checkout to its verified account. Ignore unpaid completions. |
 | `checkout.session.async_payment_succeeded` | Apply the same checks after delayed settlement. |
+| `checkout.session.async_payment_failed` | Release only the matching unpaid reservation. |
+| `checkout.session.expired` | Release only the matching expired unpaid reservation. |
 | `customer.subscription.created` | Refresh the linked subscription. Unlinked events cannot authorize a purchase. |
 | `customer.subscription.updated` | Refresh status, current period end, cancellation flags and tier. |
 | `customer.subscription.deleted` | Refresh status and preserve Lifetime ownership. |
@@ -185,6 +190,16 @@ Failed payment:
 Lifetime:
 
 - Lifetime ownership does not expire.
+- After confirmed payment, stop renewal of the verified owner's existing Pro
+  subscription at period end. No automatic refund, write-off or proration.
+  On failure the webhook returns 503; after checking the customer, subscription,
+  product and receipt, retry the original event. The receipt prevents a second
+  grant and allows renewal reconciliation to continue. Check renewal status
+  before the next invoice. Unresolved subscriptions recover via Billing.
+- Concurrent requests reuse the same account reservation and Stripe idempotency
+  key. A subscription or Lifetime payment pending settlement blocks another
+  plan. If checkout fails, verify the actual Stripe session status and event
+  delivery before releasing anything. Never clear a pending payment by age.
 - Lifetime should override subscription cancellation or failed Pro payment.
 - Refund behavior needs a launch policy before checkout goes live.
 

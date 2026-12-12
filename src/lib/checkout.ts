@@ -32,7 +32,7 @@ export const checkoutPlans: Record<CheckoutPlanId, CheckoutPlan> = {
     mode: "subscription",
     tier: "pro",
     priceEnvVar: "STRIPE_PRO_MONTHLY_PRICE_ID",
-    amountCents: 700,
+    amountCents: 299,
     metadata: {
       denominated_plan: "pro",
       billing_interval: "month",
@@ -46,7 +46,7 @@ export const checkoutPlans: Record<CheckoutPlanId, CheckoutPlan> = {
     mode: "subscription",
     tier: "pro",
     priceEnvVar: "STRIPE_PRO_ANNUAL_PRICE_ID",
-    amountCents: 5900,
+    amountCents: 2900,
     metadata: {
       denominated_plan: "pro",
       billing_interval: "year",
@@ -60,7 +60,7 @@ export const checkoutPlans: Record<CheckoutPlanId, CheckoutPlan> = {
     mode: "payment",
     tier: "lifetime",
     priceEnvVar: "STRIPE_LIFETIME_PRICE_ID",
-    amountCents: 9900,
+    amountCents: 8900,
     metadata: {
       denominated_plan: "lifetime",
       billing_interval: "one_time",
@@ -68,6 +68,31 @@ export const checkoutPlans: Record<CheckoutPlanId, CheckoutPlan> = {
     },
   },
 };
+
+export const foundingCode = "FOUNDING30";
+export const foundingDiscount = 3000;
+
+export function formatPlanPrice(cents: number) {
+  return "$" + (cents / 100).toFixed(cents % 100 ? 2 : 0);
+}
+
+// A single UTC launch instant, never a build date or a per-visitor timer.
+export function lifetimeOffer(
+  env: Record<string, string | undefined> = process.env,
+  now = Date.now(),
+) {
+  const start = env.DENOMINATED_PAID_LAUNCH_AT ?? "";
+  const begins = Date.parse(start);
+  const ends = begins + 7 * 24 * 60 * 60 * 1000;
+  const normal = checkoutPlans.lifetime.amountCents;
+  const valid = /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ$/.test(start) &&
+    Number.isFinite(begins) && new Date(begins).toISOString() === start.replace("Z", ".000Z");
+  if (!isPaidCheckoutEnabled(env) || !valid || now < begins) {
+    return { amount: normal, available: false, ends: null };
+  }
+  if (now >= ends) return { amount: normal, available: true, ends: null };
+  return { amount: normal - foundingDiscount, available: true, ends };
+}
 
 export function parseCheckoutPlanId(value: unknown): CheckoutPlanId | null {
   if (
@@ -208,6 +233,14 @@ export function getCheckoutAccountConflict(
       code: "LIFETIME_ACCESS_EXISTS",
       error:
         "This account already has Lifetime access. No additional checkout is needed.",
+    };
+  }
+
+  if (account.subscriptionStatus &&
+    ["past_due", "incomplete", "unpaid", "paused", "unknown"].includes(account.subscriptionStatus)) {
+    return {
+      code: "SUBSCRIPTION_NEEDS_ATTENTION",
+      error: "Please resolve your existing subscription in billing before starting another checkout.",
     };
   }
 

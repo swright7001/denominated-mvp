@@ -1,5 +1,7 @@
 import { v, type Infer } from "convex/values";
-import { mutation } from "./_generated/server";
+import { mutation, type MutationCtx } from "./_generated/server";
+import type { Id } from "./_generated/dataModel";
+import { getCheckoutAccountConflict, getCheckoutPlan } from "../src/lib/checkout";
 import { planTierValidator, subscriptionStatusValidator } from "./schema";
 
 const billingSnapshotFields = {
@@ -27,10 +29,77 @@ type BillingAccountState = {
   lifetimePurchasedAt?: string;
 };
 
+function reservationFor(ctx: MutationCtx, accountId: Id<"accounts">) {
+  return ctx.db.query("checkoutReservations")
+    .withIndex("by_accountId", (q) => q.eq("accountId", accountId))
+    .unique();
+}
+
+// One in-flight checkout per verified account, across all plans and tabs.
+// Do not unlock on a timer: an expired URL may already have a pending payment.
+export const reserveCheckout = mutation({
+  args: {
+    syncSecret: v.string(),
+    accountId: v.id("accounts"),
+    customerId: v.optional(v.string()),
+    subscriptionId: v.optional(v.string()),
+    planId: v.union(v.literal("proMonthly"), v.literal("proAnnual"), v.literal("lifetime")),
+    priceId: v.string(),
+    amount: v.number(),
+  },
+  handler: async (ctx, args) => {
+    assertWebhookSyncSecret(args.syncSecret);
+    const account = await ctx.db.get(args.accountId);
+    if (!account || account.stripeCustomerId !== args.customerId ||
+        account.stripeSubscriptionId !== args.subscriptionId ||
+        getCheckoutAccountConflict(getCheckoutPlan(args.planId), account)) return null;
+    const existing = await reservationFor(ctx, args.accountId);
+    if (existing) {
+      if (existing.priceId !== args.priceId || existing.amount !== args.amount) return null;
+      return { id: existing._id, expiresAt: existing.expiresAt, sessionId: existing.sessionId };
+    }
+    const expiresAt = Math.floor(Date.now() / 1000) + 35 * 60;
+    const id = await ctx.db.insert("checkoutReservations", {
+      accountId: args.accountId, priceId: args.priceId, amount: args.amount, expiresAt,
+    });
+    return { id, expiresAt, sessionId: undefined };
+  },
+});
+
+export const recordCheckoutSession = mutation({
+  args: {
+    syncSecret: v.string(), id: v.id("checkoutReservations"), sessionId: v.string(),
+  },
+  handler: async (ctx, args) => {
+    assertWebhookSyncSecret(args.syncSecret);
+    const reservation = await ctx.db.get(args.id);
+    if (!reservation || (reservation.sessionId && reservation.sessionId !== args.sessionId)) {
+      throw new Error("Checkout reservation mismatch");
+    }
+    await ctx.db.patch(args.id, { sessionId: args.sessionId });
+  },
+});
+
+export const releaseUnpaidCheckout = mutation({
+  args: {
+    syncSecret: v.string(), id: v.id("checkoutReservations"), sessionId: v.string(),
+  },
+  handler: async (ctx, args) => {
+    assertWebhookSyncSecret(args.syncSecret);
+    const reservation = await ctx.db.get(args.id);
+    if (reservation && (!reservation.sessionId || reservation.sessionId === args.sessionId)) {
+      await ctx.db.delete(args.id);
+    }
+  },
+});
+
 export const syncFromStripeWebhook = mutation({
   args: {
     syncSecret: v.string(),
     snapshot: billingSnapshotValidator,
+    reservationId: v.optional(v.id("checkoutReservations")),
+    sessionId: v.optional(v.string()),
+    amount: v.optional(v.number()),
   },
   handler: async (ctx, args) => {
     assertWebhookSyncSecret(args.syncSecret);
@@ -41,10 +110,13 @@ export const syncFromStripeWebhook = mutation({
       .withIndex("by_stripeEventId", (q) => q.eq("stripeEventId", snapshot.stripeEventId))
       .unique();
     if (existing) {
+      const owner = existing.convexAccountId ? await ctx.db.get(existing.convexAccountId) : null;
       return {
         billingSnapshotId: existing._id,
         accountId: existing.convexAccountId,
         duplicate: true,
+        renewal: owner && existing.stripeCustomerId === owner.stripeCustomerId
+          ? renewalToStop(owner) : null,
       };
     }
 
@@ -66,6 +138,20 @@ export const syncFromStripeWebhook = mutation({
         !account || (linked && linked._id !== account._id) ||
         (account.stripeCustomerId && account.stripeCustomerId !== stripeCustomerId)
       ) throw new Error("Stripe checkout account mismatch.");
+      if (args.reservationId) {
+        const reservation = await ctx.db.get(args.reservationId);
+        if (reservation) {
+          if (reservation.accountId !== account._id || reservation.amount !== args.amount ||
+              reservation.priceId !== snapshot.stripePriceId ||
+              reservation.sessionId !== args.sessionId) throw new Error("Invalid checkout session");
+          await ctx.db.delete(args.reservationId);
+        } else if (account.stripeCustomerId !== stripeCustomerId ||
+            (snapshot.planTier === "lifetime"
+              ? account.planTier !== "lifetime"
+              : account.stripeSubscriptionId !== snapshot.stripeSubscriptionId)) {
+          throw new Error("Checkout reservation not found");
+        }
+      }
       if (
         account.stripeSubscriptionId && snapshot.stripeSubscriptionId &&
         account.stripeSubscriptionId !== snapshot.stripeSubscriptionId &&
@@ -87,10 +173,26 @@ export const syncFromStripeWebhook = mutation({
       createdAt: now,
       updatedAt: now,
     });
-    await ctx.db.patch(account._id, buildAccountBillingPatch(account, snapshot, now));
-    return { billingSnapshotId, accountId: account._id, duplicate: false };
+    const patch = buildAccountBillingPatch(account, snapshot, now);
+    await ctx.db.patch(account._id, patch);
+    return {
+      billingSnapshotId, accountId: account._id, duplicate: false,
+      renewal: renewalToStop({ ...account, ...patch }),
+    };
   },
 });
+
+function renewalToStop(account: BillingAccountState & {
+  stripeSubscriptionId?: string;
+  cancelAtPeriodEnd?: boolean;
+  subscriptionStatus?: string;
+}) {
+  if (account.planTier !== "lifetime" || !account.stripeCustomerId ||
+      !account.stripeSubscriptionId || account.cancelAtPeriodEnd ||
+      account.subscriptionStatus === "canceled" ||
+      account.subscriptionStatus === "incomplete_expired") return null;
+  return { customerId: account.stripeCustomerId, subscriptionId: account.stripeSubscriptionId };
+}
 
 function assertWebhookSyncSecret(syncSecret: string) {
   const expectedSecret =

@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { connection } from "next/server";
 import {
   Check,
   ChevronDown,
@@ -11,7 +12,11 @@ import {
 import { CheckoutButton } from "@/components/CheckoutButton";
 import { Layout } from "@/components/Layout";
 import { DISCLAIMER } from "@/components/Footer";
-import type { CheckoutPlanId } from "@/lib/checkout";
+import {
+  checkoutPlans, formatPlanPrice, foundingCode, foundingDiscount,
+  isPaidCheckoutEnabled, lifetimeOffer, type CheckoutPlanId,
+} from "@/lib/checkout";
+import { shouldBlockProductionPaidCheckout } from "@/lib/production-readiness";
 import { absoluteUrl } from "@/lib/site";
 
 export const metadata: Metadata = {
@@ -59,8 +64,8 @@ const tiers = [
   {
     name: "Pro",
     eyebrow: "Recurring tracking",
-    price: "$7/mo",
-    cadence: "or $59/year",
+    price: formatPlanPrice(checkoutPlans.proMonthly.amountCents) + "/mo",
+    cadence: "or " + formatPlanPrice(checkoutPlans.proAnnual.amountCents) + "/year",
     icon: Clock,
     summary:
       "Track real-life costs over time with a personal purchasing-power dashboard.",
@@ -73,7 +78,7 @@ const tiers = [
   {
     name: "Lifetime",
     eyebrow: "Founder option",
-    price: "$99",
+    price: formatPlanPrice(checkoutPlans.lifetime.amountCents),
     cadence: "one-time access",
     icon: Infinity,
     summary: "Full Pro ownership forever.",
@@ -193,7 +198,16 @@ const features = [
   },
 ];
 
-export default function PlansPage() {
+export default async function PlansPage() {
+  await connection();
+  const offer = lifetimeOffer();
+  const enabled = isPaidCheckoutEnabled() && !shouldBlockProductionPaidCheckout();
+  const offerEnd = enabled && offer.ends && process.env.STRIPE_FOUNDING_PROMOTION_CODE_ID
+    ? new Date(offer.ends).toLocaleString("en-US", {
+        timeZone: "America/New_York", month: "short", day: "numeric", year: "numeric",
+        hour: "numeric", minute: "2-digit", timeZoneName: "short",
+      })
+    : null;
   return (
     <Layout>
       <section className="container py-12 md:py-16">
@@ -211,6 +225,9 @@ export default function PlansPage() {
         <div className="mt-10 grid gap-5 sm:grid-cols-2 xl:grid-cols-4">
           {tiers.map((tier) => {
             const Icon = tier.icon;
+            const lifetime = tier.checkoutPlanIds[0] === "lifetime";
+            const promo = lifetime && offerEnd;
+            const canBuy = enabled && (!lifetime || (offer.available && (!offer.ends || promo)));
 
             return (
               <article
@@ -234,11 +251,17 @@ export default function PlansPage() {
 
                   <div className="mt-6">
                     <p className="metric text-4xl text-[var(--text-primary)]">
-                      {tier.price}
+                      {promo ? formatPlanPrice(offer.amount) : tier.price}
                     </p>
                     <p className="mt-2 text-sm text-[var(--accent-text)]">
-                      {tier.cadence}
+                      {promo ? <>One time, normally <s>{tier.price}</s></> : tier.cadence}
                     </p>
+                    {promo && (
+                      <p className="mt-3 text-sm leading-6 text-[var(--text-secondary)]">
+                        <strong>{foundingCode}</strong> saves {formatPlanPrice(foundingDiscount)} automatically.
+                        {" "}Start checkout before {offerEnd}.
+                      </p>
+                    )}
                   </div>
 
                   <p className="mt-6 text-lg leading-7 text-[var(--text-primary)]">
@@ -249,11 +272,12 @@ export default function PlansPage() {
                   </p>
 
                   <div className="mt-auto space-y-3 pt-6">
-                    {tier.checkoutPlanIds.length > 0 ? (
+                    {canBuy && tier.checkoutPlanIds.length > 0 ? (
                       tier.checkoutPlanIds.map((planId) => (
                         <CheckoutButton
                           key={planId}
                           planId={planId}
+                          expectedAmount={lifetime ? offer.amount : checkoutPlans[planId].amountCents}
                           featured={tier.featured}
                         />
                       ))
@@ -269,7 +293,7 @@ export default function PlansPage() {
                         {tier.cta}
                       </Link>
                     )}
-                    {tier.checkoutPlanIds.length > 0 ? (
+                    {canBuy && tier.checkoutPlanIds.length > 0 ? (
                       <Link
                         className="block rounded-md border border-[var(--accent-line)] px-4 py-3 text-center text-sm text-[var(--text-secondary)]"
                         href={tier.href}

@@ -73,6 +73,14 @@ export default defineSchema({
     .index("by_weeklyReportSubscribed", ["weeklyReportSubscribed"])
     .index("by_stripeCustomerId", ["stripeCustomerId"]),
 
+  checkoutReservations: defineTable({
+    accountId: v.id("accounts"),
+    priceId: v.string(),
+    amount: v.number(),
+    expiresAt: v.number(),
+    sessionId: v.optional(v.string()),
+  }).index("by_accountId", ["accountId"]),
+
   billingSnapshots: defineTable({
     convexAccountId: v.optional(v.id("accounts")),
     stripeCustomerId: v.optional(v.string()),

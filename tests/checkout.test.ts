@@ -179,7 +179,7 @@ test("Stripe live and test keys cannot be interchanged", () => {
 
 test("only active, correctly priced single-unit plans in the right environment can be sold", () => {
   for (const [id, amount, interval] of [
-    ["proMonthly", 700, "month"], ["proAnnual", 5900, "year"], ["lifetime", 9900, null],
+    ["proMonthly", 299, "month"], ["proAnnual", 2900, "year"], ["lifetime", 8900, null],
   ] as const) {
     const plan = getCheckoutPlan(id);
     const env = { [plan.priceEnvVar]: "price_expected" };
@@ -219,14 +219,17 @@ test("active Pro accounts cannot start duplicate subscriptions", () => {
   );
 });
 
-test("past-due accounts can recover through a new Pro checkout", () => {
-  assert.equal(
-    getCheckoutAccountConflict(getCheckoutPlan("proAnnual"), {
-      planTier: "freeAccount",
-      subscriptionStatus: "past_due",
-    }),
-    null,
-  );
+test("unsettled subscriptions recover via billing, not a second purchase", () => {
+  for (const subscriptionStatus of ["past_due", "unpaid", "paused", "incomplete", "unknown"] as const) {
+    for (const id of ["proAnnual", "proMonthly", "lifetime"] as const) {
+      assert.equal(getCheckoutAccountConflict(getCheckoutPlan(id), {
+        planTier: "freeAccount", subscriptionStatus,
+      })?.code, "SUBSCRIPTION_NEEDS_ATTENTION");
+    }
+  }
+  assert.equal(getCheckoutAccountConflict(getCheckoutPlan("proAnnual"), {
+    planTier: "freeAccount", subscriptionStatus: "canceled",
+  }), null);
 });
 
 test("Lifetime accounts cannot purchase another paid plan", () => {

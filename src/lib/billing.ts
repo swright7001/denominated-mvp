@@ -1,6 +1,6 @@
 import type Stripe from "stripe";
 import { isValidEmail, normalizeEmail } from "./account";
-import { getCheckoutPlan, getCheckoutPriceId, parseCheckoutPlanId } from "./checkout";
+import { foundingDiscount, getCheckoutPlan, getCheckoutPriceId, parseCheckoutPlanId } from "./checkout";
 import type { PlanTier } from "./entitlements";
 
 type BillingPlanTier = Exclude<PlanTier, "noAccount">;
@@ -305,6 +305,14 @@ export async function resolveStripeBillingSnapshot(
     ) return null;
 
     if (!snapshot.stripeCustomerId) throw new Error("Missing Stripe customer");
+    const expected = Number(session.metadata?.expected_amount);
+    if (
+      !session.metadata?.reservation_id || session.currency !== "usd" ||
+      session.amount_subtotal !== plan.amountCents ||
+      (expected !== plan.amountCents &&
+        !(plan.mode === "payment" && expected === plan.amountCents - foundingDiscount)) ||
+      session.total_details?.amount_discount !== plan.amountCents - expected
+    ) throw new Error("Stripe checkout amount mismatch");
     if (plan.mode === "payment") {
       if (await stripe.lifetimePrice(session.id) !== snapshot.stripePriceId) {
         throw new Error("Stripe Lifetime line item mismatch");

@@ -242,10 +242,12 @@ test("late checkout uses current subscription state and retains the owner's acco
     id: "evt_checkout",
     data: { object: {
       mode: "subscription", payment_status: "paid", client_reference_id: "owner",
+      currency: "usd", amount_subtotal: 299, total_details: { amount_discount: 0 },
       subscription: "sub_test", customer: "cus_test",
       metadata: {
         entitlement_tier: "pro", convex_account_id: "owner",
         checkout_plan_id: "proMonthly", stripe_price_id: "price_test",
+        reservation_id: "r1", expected_amount: "299",
       },
     } },
   } as never;
@@ -269,10 +271,12 @@ test("only a paid matching Lifetime checkout or delayed success grants access", 
     type,
     data: { object: {
       id: "cs_once", customer: "cus_once", mode: "payment", payment_status: "paid",
+      currency: "usd", amount_subtotal: 8900, total_details: { amount_discount: 3000 },
       client_reference_id: "owner",
       metadata: {
         entitlement_tier: "lifetime", convex_account_id: "owner",
         checkout_plan_id: "lifetime", stripe_price_id: "price_lifetime",
+        reservation_id: "r2", expected_amount: "5900",
       },
       ...overrides,
     } },
@@ -289,6 +293,9 @@ test("only a paid matching Lifetime checkout or delayed success grants access", 
       assert.equal(await resolveStripeBillingSnapshot(event(type, change), stripe, prices), null);
     }
     await assert.rejects(resolveStripeBillingSnapshot(event(type), stripeFixture(), prices), /line item mismatch/);
+    await assert.rejects(resolveStripeBillingSnapshot(event(type, {
+      total_details: { amount_discount: 0 },
+    }), stripe, prices), /amount mismatch/);
     assert.equal(await resolveStripeBillingSnapshot(event(type), stripe, {}), null);
   }
   assert.equal(await resolveStripeBillingSnapshot(event("checkout.session.async_payment_failed"), stripe, prices), null);
