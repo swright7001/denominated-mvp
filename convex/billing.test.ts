@@ -1,7 +1,7 @@
 /// <reference types="vite/client" />
 import { convexTest } from "convex-test";
 import { afterEach, expect, test, vi } from "vitest";
-import { api } from "./_generated/api";
+import { api, internal } from "./_generated/api";
 import schema from "./schema";
 
 const modules = import.meta.glob(["./**/*.ts", "!./**/*.test.ts"]);
@@ -81,6 +81,53 @@ test("a delayed Lifetime purchase survives subsequent subscription changes", asy
     ...failed, stripeEventId: "evt_end", cancelAtPeriodEnd: true,
   } });
   expect((await t.mutation(sync, { syncSecret, snapshot: lifetime }))?.renewal).toBeNull();
+});
+
+test.each(["active", "canceled"] as const)("full refund preserves a %s Pro subscription and cannot be replayed", async (status) => {
+  const { t, checkout, account } = await setup();
+  const sync = api.billing.syncFromStripeWebhook;
+  const reconcile = internal.billing.reconcileLifetimeRefund;
+  await t.mutation(sync, { syncSecret, snapshot: {
+    ...checkout, subscriptionStatus: status, cancelAtPeriodEnd: true,
+  } });
+  const lifetime = {
+    ...checkout, stripeEventId: "evt_upgrade", planTier: "lifetime",
+    stripeSubscriptionId: undefined, subscriptionStatus: undefined, stripePriceId: "price_once",
+    lifetimePurchasedAt: checkout.billingUpdatedAt, lastWebhookAction: "grant-lifetime",
+  } as const;
+  await t.mutation(sync, { syncSecret, snapshot: lifetime });
+  const args = {
+    grantEventId: lifetime.stripeEventId, customerId: checkout.stripeCustomerId,
+    lifetimePriceId: lifetime.stripePriceId, refundId: "re_123", apply: false,
+  };
+  const planTier = status === "active" ? "pro" : "freeAccount";
+  const original = await account();
+  for (const change of [
+    { grantEventId: "evt_missing" }, { grantEventId: checkout.stripeEventId },
+    { customerId: "cus_other" }, { lifetimePriceId: "price_other" }, { refundId: "pi_123" },
+  ]) {
+    await expect(t.mutation(reconcile, { ...args, ...change, apply: true })).rejects.toThrow();
+  }
+  expect(await t.mutation(reconcile, args)).toEqual({ status: "preview", planTier });
+  expect(await account()).toEqual(original);
+  const apply = () => t.mutation(reconcile, { ...args, apply: true });
+  expect(await apply()).toEqual({ status: "applied", planTier });
+  expect(await apply()).toEqual({ status: "duplicate", planTier });
+  expect((await t.mutation(sync, { syncSecret, snapshot: lifetime }))?.duplicate).toBe(true);
+  expect(await account()).toMatchObject({
+    planTier, stripeCustomerId: checkout.stripeCustomerId, stripeSubscriptionId: checkout.stripeSubscriptionId,
+    subscriptionStatus: status, cancelAtPeriodEnd: true, emailPreferences: original?.emailPreferences,
+  });
+  expect((await account())?.lifetimePurchasedAt).toBeUndefined();
+  const receipts = await t.run((ctx) => ctx.db.query("billingSnapshots").collect());
+  expect(receipts).toHaveLength(3);
+  expect(receipts.find((r) => r.stripeEventId === args.refundId)?.refundedGrantId).toBe("evt_upgrade");
+  await t.mutation(sync, { syncSecret, snapshot: {
+    ...lifetime, stripeEventId: "evt_later", lifetimePurchasedAt: "2026-12-12T15:30:00Z",
+  } });
+  await expect(t.mutation(reconcile, { ...args, apply: true, refundId: "re_other" })).rejects.toThrow(/Current Lifetime/);
+  await expect(t.mutation(reconcile, { ...args, apply: true, grantEventId: "evt_later" })).rejects.toThrow(/already linked/);
+  expect((await account())?.planTier).toBe("lifetime");
 });
 
 test("one checkout per account across concurrent tabs and plans; retries share one session", async () => {

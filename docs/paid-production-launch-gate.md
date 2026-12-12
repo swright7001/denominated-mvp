@@ -106,3 +106,28 @@ receipts to account access; flag unfulfilled paid orders, duplicate renewals
 and refunds with unresolved access for manual review. Refunds do not by
 themselves prove that a subscription has stopped or an entitlement changed.
 Keep statements and customer details out of issue comments and Git.
+
+### Refund access review
+
+1. The operator must approve the refund independently. In the matching
+   Stripe environment, check the original charge, PaymentIntent, customer,
+   Checkout Session, price and paid event. Verify the **entire** amount paid
+   (after discounts, including tax) has been refunded successfully. Do not
+   use a refund request, partial refund, pending status or disputed payment.
+2. Compare the grant event and timestamp to the current Convex account and
+   check the subscription directly in Stripe. Stop for mismatches, multiple
+   grants, gifted access, unknown subscription state or ambiguous history.
+   For a Pro invoice, review any cancellation separately in Stripe, wait for
+   the signed subscription update and verify the paid-through date and tier.
+   Never cancel a subscription or restart a renewal just because of a refund.
+3. For a fully refunded Lifetime purchase only, use the authenticated Convex
+   operator console on the verified deployment. Run internal
+   `billing:reconcileLifetimeRefund` with `grantEventId` (the paid Checkout
+   event), `customerId`, `lifetimePriceId`, `refundId` and `apply: false`.
+   This is a manual attestation, not a Stripe lookup or money movement.
+   Verify the proposed tier: Pro for remaining active/trial access, otherwise
+   Free Account. A duplicate means the refund was already processed.
+4. Once authorized, rerun with the same identifiers and `apply: true`. Verify
+   the linked receipt, account tier, unchanged cancellation and saved data.
+   If the result is unexpected, stop, preserve both receipts and escalate to
+   the operator. Do not edit historical billing records or replay a charge.

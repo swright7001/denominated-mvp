@@ -1,5 +1,5 @@
 import { v, type Infer } from "convex/values";
-import { mutation, type MutationCtx } from "./_generated/server";
+import { internalMutation, mutation, type MutationCtx } from "./_generated/server";
 import type { Id } from "./_generated/dataModel";
 import { getCheckoutAccountConflict, getCheckoutPlan } from "../src/lib/checkout";
 import { planTierValidator, subscriptionStatusValidator } from "./schema";
@@ -179,6 +179,66 @@ export const syncFromStripeWebhook = mutation({
       billingSnapshotId, accountId: account._id, duplicate: false,
       renewal: renewalToStop({ ...account, ...patch }),
     };
+  },
+});
+
+// Operator-only, after matching a successful full refund to the Stripe payment.
+// This records a decision; it cannot create a refund or change a subscription.
+export const reconcileLifetimeRefund = internalMutation({
+  args: {
+    grantEventId: v.string(),
+    customerId: v.string(),
+    lifetimePriceId: v.string(),
+    refundId: v.string(),
+    apply: v.boolean(),
+  },
+  returns: v.object({
+    status: v.union(v.literal("preview"), v.literal("applied"), v.literal("duplicate")),
+    planTier: planTierValidator,
+  }),
+  handler: async (ctx, args) => {
+    if (!/^re_[a-zA-Z0-9]+$/.test(args.refundId)) throw new Error("Invalid refund ID");
+    const receipt = (id: string) => ctx.db.query("billingSnapshots")
+      .withIndex("by_stripeEventId", (q) => q.eq("stripeEventId", id)).unique();
+    const grant = await receipt(args.grantEventId);
+    if (!grant?.convexAccountId || !grant.lifetimePurchasedAt ||
+        grant.lastWebhookAction !== "grant-lifetime" || grant.planTier !== "lifetime" ||
+        !["checkout.session.completed", "checkout.session.async_payment_succeeded"].includes(grant.stripeEventType) ||
+        grant.stripePriceId !== args.lifetimePriceId || grant.stripeCustomerId !== args.customerId) {
+      throw new Error("Lifetime receipt mismatch");
+    }
+    const prior = await receipt(args.refundId);
+    if (prior) {
+      if (prior.refundedGrantId !== args.grantEventId) throw new Error("Refund already linked");
+      return { status: "duplicate" as const, planTier: prior.planTier };
+    }
+    const account = await ctx.db.get(grant.convexAccountId);
+    if (account?.planTier !== "lifetime" || account.stripeCustomerId !== args.customerId ||
+        account.lifetimePurchasedAt !== grant.lifetimePurchasedAt) {
+      throw new Error("Current Lifetime grant does not match receipt");
+    }
+    const status = account.subscriptionStatus;
+    if (account.stripeSubscriptionId && (!status || status === "unknown")) {
+      throw new Error("Verify subscription state first");
+    }
+    const pro = account.stripeSubscriptionId && (status === "active" || status === "trialing");
+    const planTier = pro ? "pro" as const : "freeAccount" as const;
+    if (!args.apply) return { status: "preview" as const, planTier };
+
+    const now = Date.now();
+    const billingUpdatedAt = new Date(now).toISOString();
+    await ctx.db.insert("billingSnapshots", {
+      stripeEventId: args.refundId, stripeEventType: "operator.lifetime_refund",
+      refundedGrantId: args.grantEventId, lastWebhookAction: "reconcile-lifetime-refund",
+      convexAccountId: account._id, stripeCustomerId: args.customerId,
+      stripePriceId: args.lifetimePriceId, planTier, billingUpdatedAt,
+      createdAt: now, updatedAt: now,
+    });
+    await ctx.db.patch(account._id, {
+      planTier, lifetimePurchasedAt: undefined, billingUpdatedAt, updatedAt: now,
+      ...(account.stripePriceId === args.lifetimePriceId ? { stripePriceId: undefined } : {}),
+    });
+    return { status: "applied" as const, planTier };
   },
 });
 

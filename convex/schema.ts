@@ -95,6 +95,7 @@ export default defineSchema({
     billingUpdatedAt: v.string(),
     stripeEventId: v.string(),
     stripeEventType: v.string(),
+    refundedGrantId: v.optional(v.string()),
     lastWebhookAction: v.string(),
     createdAt: v.number(),
     updatedAt: v.number(),
