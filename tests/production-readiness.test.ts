@@ -13,6 +13,7 @@ import {
 } from "../src/lib/production-readiness";
 
 const productionProviders = {
+  VERCEL_PROJECT_ID: "prj_Denominated",
   NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY: "pk_live_123",
   CLERK_SECRET_KEY: "sk_live_123",
   CONVEX_DEPLOYMENT: "prod:handsome-tortoise-483",
@@ -30,6 +31,7 @@ const productionProviders = {
 };
 
 const paidLaunchDecisionEnv = {
+  DENOMINATED_VERIFIED_COMMERCIAL_PROJECT_ID: "prj_Denominated",
   DENOMINATED_PAID_LAUNCH_AT: "2020-01-01T00:00:00Z",
   DENOMINATED_STRIPE_BRANDING_CONFIRMED: "true",
   DENOMINATED_LEGAL_SIGNOFF: "true",
@@ -113,6 +115,7 @@ test("paid production readiness rejects development and test provider values", (
     "CLERK_JWT_ISSUER_DOMAIN",
     "STRIPE_SECRET_KEY",
     "NEXT_PUBLIC_APP_URL",
+    "DENOMINATED_VERIFIED_COMMERCIAL_PROJECT_ID",
   ]);
 });
 
@@ -141,6 +144,7 @@ test("paid launch readiness stays false until business decisions are explicit", 
 
   assert.equal(isPaidLaunchReady(env), false);
   assert.deepEqual(getMissingPaidLaunchEnvVars(env), [
+    "DENOMINATED_VERIFIED_COMMERCIAL_PROJECT_ID",
     "DENOMINATED_STRIPE_BRANDING_CONFIRMED",
     "DENOMINATED_LEGAL_SIGNOFF",
     "DENOMINATED_OPERATOR_NAME",
@@ -177,6 +181,22 @@ test("paid launch readiness requires an explicit Stripe automatic-tax decision",
     }),
     ["DENOMINATED_STRIPE_AUTOMATIC_TAX_ENABLED"],
   );
+});
+
+test("commercial hosting approval is project-specific and only gates new production purchases", () => {
+  const env = { ...productionProviders, ...paidLaunchDecisionEnv, VERCEL_ENV: "production" };
+  for (const invalid of [
+    { DENOMINATED_VERIFIED_COMMERCIAL_PROJECT_ID: undefined },
+    { DENOMINATED_VERIFIED_COMMERCIAL_PROJECT_ID: "prj_Other" },
+    { VERCEL_PROJECT_ID: undefined },
+    { VERCEL_PROJECT_ID: "true", DENOMINATED_VERIFIED_COMMERCIAL_PROJECT_ID: "true" },
+  ]) {
+    const denied = { ...env, ...invalid };
+    assert.deepEqual(getMissingPaidLaunchEnvVars(denied), ["DENOMINATED_VERIFIED_COMMERCIAL_PROJECT_ID"]);
+    assert.equal(shouldBlockProductionPaidCheckout(denied), true);
+    assert.equal(billingTargetMatches(denied), true);
+    assert.equal(shouldBlockProductionPaidCheckout({ ...denied, VERCEL_ENV: "preview" }), false);
+  }
 });
 
 test("Production checkout fails closed while Preview checkout stays testable", () => {

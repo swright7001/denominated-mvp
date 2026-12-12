@@ -12,6 +12,7 @@ be the literal value `true`.
 
 | Environment variable | Evidence required before setting it |
 | --- | --- |
+| `DENOMINATED_VERIFIED_COMMERCIAL_PROJECT_ID` | Verified commercial hosting project from DEN-147 below. Must match Vercel's system-provided `VERCEL_PROJECT_ID`. |
 | `DENOMINATED_STRIPE_BRANDING_CONFIRMED` | Stripe Checkout and Billing Portal show Denominated branding, support details, and accurate legal identity. |
 | `DENOMINATED_LEGAL_SIGNOFF` | The owner or a qualified legal professional has approved the paid Terms, Privacy, and Refund policies. |
 | `DENOMINATED_OPERATOR_NAME` | Accurate legal/operator identity for the published policies. |
@@ -76,6 +77,32 @@ Production readiness validates provider values, not only their presence:
 - The legal effective date must be a real `YYYY-MM-DD` date, and the support
   email/URL pair must pass the same validation used by `/support`.
 
+## Commercial hosting (DEN-147)
+
+The existing free site's shared team was on [Hobby](https://vercel.com/legal/terms)
+at the preflight check. Do not activate sales there. Get owner approval for
+the host, cost, spend controls and any transfer before making changes. Do
+not upgrade unrelated projects. Moving off Vercel requires a separate review
+of environment detection, billing, reports, authentication and webhooks.
+
+With checkout still off, use the authenticated Vercel CLI for a read-only check:
+
+```sh
+node --import tsx scripts/verify-commercial-hosting.ts "$VERCEL_TEAM_SLUG"
+```
+
+Require exit 0. The production domain must map directly to the ready production
+deployment of `denominated-mvp` on that team with an active non-trial Pro or
+Enterprise plan. Confirm the actual contract and spend alerts, test domain,
+auth, data bindings, webhook and rollback paths, then record the evidence on
+DEN-102 before setting the verified project ID in Production only. Never set
+the system project ID yourself. Recheck after deployment and before opening.
+
+The project ID is an operator attestation, not continuous plan monitoring.
+Before any owner, plan or host change, disable checkout, clear the attestation,
+redeploy and verify new purchases are blocked. Recheck eligibility from scratch.
+Existing webhook processing and portal access do not require this signoff.
+
 ## Release sequence
 
 Recurring email is part of the initial paid launch. DEN-104 and DEN-109 must
@@ -89,7 +116,7 @@ and keep the paid PR in draft until sender and real inbox delivery verification
 are complete. Preserve the existing Hard Money Hustlers sender.
 
 1. Keep `DENOMINATED_ENABLE_PAID_CHECKOUT` disabled in Production.
-2. Complete DEN-99, DEN-100, DEN-101, DEN-104, and DEN-109 and record evidence in Linear.
+2. Complete DEN-99, DEN-100, DEN-101, DEN-104, DEN-109, and DEN-147 and record evidence in Linear.
 3. Configure live provider credentials and the decision variables above.
 4. Deploy the paid branch to Preview and rerun auth, storage, checkout, webhook,
    entitlement, Billing Portal, cancellation, and failed-payment tests.

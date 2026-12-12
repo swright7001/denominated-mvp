@@ -113,6 +113,13 @@ const manualLaunchChecks = [
 
 const requiredPaidLaunchDecisionGroups = [
   {
+    id: "commercial-hosting",
+    label: "Commercial hosting verified",
+    envVars: ["DENOMINATED_VERIFIED_COMMERCIAL_PROJECT_ID"],
+    details:
+      "Verify the production domain, owning team and eligible plan before approving this project for new purchases.",
+  },
+  {
     id: "stripe-branding",
     label: "Stripe customer-facing branding confirmed",
     envVars: ["DENOMINATED_STRIPE_BRANDING_CONFIRMED"],
@@ -302,6 +309,10 @@ function isRefundWindowDays(value: string | undefined) {
 function getPaidLaunchDecisionChecks(env: Env): ReadinessCheck[] {
   return requiredPaidLaunchDecisionGroups.map((group) => {
     const missingEnvVars = group.envVars.filter((key) => {
+      if (key === "DENOMINATED_VERIFIED_COMMERCIAL_PROJECT_ID") {
+        return !/^prj_[a-zA-Z0-9]+$/.test(env[key] ?? "") || env[key] !== env.VERCEL_PROJECT_ID;
+      }
+
       if (
         key === "DENOMINATED_STRIPE_BRANDING_CONFIRMED" ||
         key === "DENOMINATED_LEGAL_SIGNOFF" ||
