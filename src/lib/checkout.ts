@@ -76,22 +76,31 @@ export function formatPlanPrice(cents: number) {
   return "$" + (cents / 100).toFixed(cents % 100 ? 2 : 0);
 }
 
-// A single UTC launch instant, never a build date or a per-visitor timer.
-export function lifetimeOffer(
+// The same UTC instant gates Pro and starts the Lifetime discount.
+export function paidLaunchWindow(
   env: Record<string, string | undefined> = process.env,
   now = Date.now(),
 ) {
   const start = env.DENOMINATED_PAID_LAUNCH_AT ?? "";
   const begins = Date.parse(start);
   const ends = begins + 7 * 24 * 60 * 60 * 1000;
-  const normal = checkoutPlans.lifetime.amountCents;
   const valid = /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ$/.test(start) &&
     Number.isFinite(begins) && new Date(begins).toISOString() === start.replace("Z", ".000Z");
-  if (!isPaidCheckoutEnabled(env) || !valid || now < begins) {
+  if (!valid || now < begins) return null;
+  return { ends: now < ends ? ends : null };
+}
+
+export function lifetimeOffer(
+  env: Record<string, string | undefined> = process.env,
+  now = Date.now(),
+) {
+  const normal = checkoutPlans.lifetime.amountCents;
+  const window = paidLaunchWindow(env, now);
+  if (!isPaidCheckoutEnabled(env) || !window) {
     return { amount: normal, available: false, ends: null };
   }
-  if (now >= ends) return { amount: normal, available: true, ends: null };
-  return { amount: normal - foundingDiscount, available: true, ends };
+  if (!window.ends) return { amount: normal, available: true, ends: null };
+  return { amount: normal - foundingDiscount, available: true, ends: window.ends };
 }
 
 export function parseCheckoutPlanId(value: unknown): CheckoutPlanId | null {

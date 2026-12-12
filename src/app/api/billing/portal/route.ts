@@ -10,6 +10,7 @@ import {
   isBillingPortalLocalTestRequest,
 } from "@/lib/billing";
 import { resolveRequestAppOrigin } from "@/lib/site";
+import { billingTargetMatches } from "@/lib/production-readiness";
 import { createStripeClient, stripeKeyMatchesEnvironment } from "@/lib/stripe";
 import type Stripe from "stripe";
 
@@ -22,7 +23,7 @@ export async function POST(request: Request) {
       ? normalizeEmail(payload.accountEmail)
       : "";
 
-  if (!process.env.STRIPE_SECRET_KEY || !stripeKeyMatchesEnvironment()) {
+  if (!process.env.STRIPE_SECRET_KEY || !stripeKeyMatchesEnvironment() || !billingTargetMatches()) {
     return NextResponse.json(
       {
         code: "STRIPE_NOT_CONFIGURED",

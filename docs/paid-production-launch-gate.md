@@ -32,7 +32,12 @@ Stripe, webhook, Resend, and canonical app URL configuration.
 Production readiness validates provider values, not only their presence:
 
 - Clerk keys must be live-mode keys.
-- Convex must use a `prod:` deployment and public HTTPS URLs. The free site
+- Live billing targets are pinned to `prod:handsome-tortoise-483`, its matching
+  `https://handsome-tortoise-483.convex.cloud` URL, the issuer
+  `https://clerk.getdenominated.com` and `https://getdenominated.com`.
+  Verify the actual deployment, issuer, rendered client configuration and
+  data before switching. A different target requires a reviewed update
+  to the same allowlist and tests. The free site
   currently uses a development-typed deployment. Treat it as live. Verify
   backup, migration, identity mapping, saved data counts, billing links and
   rollback before switching. Never just rename a deployment or swap URLs.
@@ -53,6 +58,14 @@ Production readiness validates provider values, not only their presence:
   matching live FOUNDING30 ID with expiry exactly seven days later. Do not
   reuse sandbox timestamps, credentials, coupons or price IDs. Test $59 at
   opening, $89 after expiry, and a stale quote in the sandbox.
+  All new production purchases wait for the scheduled opening. During
+  launch week they require a promotion ID, not the code text or coupon ID.
+  Only Lifetime checkout verifies the promotion with Stripe. Verify the
+  actual live offer separately; environment checks alone cannot prove it.
+  Stopping sales does not stop webhook fulfillment or the Billing Portal
+  on the approved target. Recheck both before and after a pause.
+- Use `Denominated <reports@reports.getdenominated.com>` as the verified
+  reporting sender and check all three price IDs are distinct.
 - The canonical app, Convex, Clerk issuer, and support URLs must be public HTTPS
   URLs.
 - The legal effective date must be a real `YYYY-MM-DD` date, and the support

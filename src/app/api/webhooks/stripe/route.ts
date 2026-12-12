@@ -10,6 +10,7 @@ import {
 } from "@/lib/billing";
 import { createStripeClient, stripeKeyMatchesEnvironment } from "@/lib/stripe";
 import { matchCheckoutSession } from "@/lib/checkout";
+import { billingTargetMatches } from "@/lib/production-readiness";
 import { stopLifetimeRenewal } from "@/lib/stripe-renewal";
 
 type ConvexStripeBillingSnapshot = Omit<
@@ -22,7 +23,7 @@ type ConvexStripeBillingSnapshot = Omit<
 export async function POST(request: Request) {
   const missingEnvVars = getMissingBillingPersistenceEnvVars();
 
-  if (missingEnvVars.length > 0 || !stripeKeyMatchesEnvironment()) {
+  if (missingEnvVars.length > 0 || !stripeKeyMatchesEnvironment() || !billingTargetMatches()) {
     return NextResponse.json(
       {
         code: "STRIPE_WEBHOOK_NOT_CONFIGURED",
