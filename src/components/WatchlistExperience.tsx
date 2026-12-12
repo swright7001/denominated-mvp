@@ -5,6 +5,7 @@ import { useMutation, useQuery } from "convex/react";
 import Link from "next/link";
 import { useMemo, useState, useSyncExternalStore } from "react";
 import { ArrowRight, BookmarkPlus, Pencil, RotateCcw, Trash2 } from "lucide-react";
+import { AccountStorageBoundary } from "./AccountStorageBoundary";
 import { api } from "../../convex/_generated/api";
 import type { Doc, Id } from "../../convex/_generated/dataModel";
 import { formatBTC } from "@/lib/calculations";
@@ -152,7 +153,11 @@ function AccountWatchlistExperience() {
     return <WatchlistSignInState />;
   }
 
-  return <SignedInAccountWatchlistExperience />;
+  return (
+    <AccountStorageBoundary loading={<WatchlistLoadingState />}>
+      <SignedInAccountWatchlistExperience />
+    </AccountStorageBoundary>
+  );
 }
 
 function SignedInAccountWatchlistExperience() {

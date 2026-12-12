@@ -5,9 +5,10 @@ import { useMutation, useQuery } from "convex/react";
 import { Check, LogIn, LogOut, Mail, ShieldCheck, Sparkles } from "lucide-react";
 import Link from "next/link";
 import { useState, useSyncExternalStore } from "react";
+import { AccountStorageBoundary } from "./AccountStorageBoundary";
 import { api } from "../../convex/_generated/api";
 import { toConvexSavedScenarioInput } from "@/lib/convex-storage";
-import { getAccountPlanLabel, isProEntitled } from "@/lib/entitlements";
+import { getAccountPlanLabel, getPlanEntitlements, isProEntitled } from "@/lib/entitlements";
 import { BillingPortalButton } from "./BillingPortalButton";
 import {
   parseSavedScenarios,
@@ -34,9 +35,11 @@ function AccountBackedExperience() {
   if (!isSignedIn) return <AccountSignInState />;
 
   return (
-    <SignedInAccountExperience
-      email={user.primaryEmailAddress?.emailAddress ?? ""}
-    />
+    <AccountStorageBoundary loading={<AccountLoadingState />}>
+      <SignedInAccountExperience
+        email={user.primaryEmailAddress?.emailAddress ?? ""}
+      />
+    </AccountStorageBoundary>
   );
 }
 
@@ -60,6 +63,8 @@ function SignedInAccountExperience({ email }: { email: string }) {
   if (account === undefined || savedScenarios === undefined) {
     return <AccountLoadingState />;
   }
+
+  const plan = account ? getPlanEntitlements(account.planTier) : null;
 
   async function activateAccountStorage() {
     setMessage("");
@@ -199,13 +204,13 @@ function SignedInAccountExperience({ email }: { email: string }) {
         <div className="mb-5 flex items-start gap-4">
           <AccountIcon icon={<ShieldCheck size={20} />} />
           <div>
-            <p className="eyebrow mb-3">Free account</p>
+            <p className="eyebrow mb-3">{plan?.label ?? "Account setup"}</p>
             <h2 className="text-2xl font-medium text-[var(--text-primary)]">
               Your purchasing-power home base
             </h2>
             <p className="mt-2 text-sm leading-6 text-[var(--text-muted)]">
-              Keep your first saved scenario connected to your account while
-              the calculator, examples, Learn, and sharing remain free.
+              {plan?.positioning ?? "Activate storage to save your first scenario."}
+              {plan?.savedScenarioLimit === "unlimited" && " Unlimited saved scenarios."}
             </p>
           </div>
         </div>
@@ -216,15 +221,7 @@ function SignedInAccountExperience({ email }: { email: string }) {
           />
           <AccountMetric
             label="Account type"
-            value={
-              account
-                ? getAccountPlanLabel({
-                    planTier: account.planTier,
-                    subscriptionStatus: account.subscriptionStatus,
-                    cancelAtPeriodEnd: account.cancelAtPeriodEnd,
-                  })
-                : "Not activated"
-            }
+            value={account ? getAccountPlanLabel(account) : "Not activated"}
           />
         </div>
         <div className="mt-5 flex flex-col gap-3 sm:flex-row">

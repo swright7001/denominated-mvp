@@ -12,6 +12,7 @@ import {
   TrendingDown,
   TrendingUp,
 } from "lucide-react";
+import { AccountStorageBoundary } from "./AccountStorageBoundary";
 import { api } from "../../convex/_generated/api";
 import type { Doc } from "../../convex/_generated/dataModel";
 import {
@@ -199,9 +200,11 @@ function AccountRecurringDashboard() {
   }
 
   return (
-    <SignedInAccountRecurringDashboard
-      email={user.primaryEmailAddress?.emailAddress ?? ""}
-    />
+    <AccountStorageBoundary loading={<DashboardLoadingState />}>
+      <SignedInAccountRecurringDashboard
+        email={user.primaryEmailAddress?.emailAddress ?? ""}
+      />
+    </AccountStorageBoundary>
   );
 }
 
