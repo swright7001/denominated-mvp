@@ -1,5 +1,5 @@
 import { checkoutPlans, paidLaunchWindow } from "./checkout";
-import { siteConfig } from "./site";
+import { absoluteUrl, siteConfig } from "./site";
 import { getSupportContact } from "./support";
 
 export type ReadinessStatus = "ready" | "missing" | "manual";
@@ -333,7 +333,7 @@ function getPaidLaunchDecisionChecks(env: Env): ReadinessCheck[] {
         key === "DENOMINATED_SUPPORT_EMAIL_VERIFIED" ||
         key === "NEXT_PUBLIC_SUPPORT_URL"
       ) {
-        return !getSupportContact(env);
+        return getSupportContact(env)?.url !== absoluteUrl("/support");
       }
 
       return !env[key]?.trim();

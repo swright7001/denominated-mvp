@@ -26,7 +26,7 @@ import {
   shouldBlockProductionPaidCheckout,
 } from "@/lib/production-readiness";
 import { resolveRequestAppOrigin } from "@/lib/site";
-import { createStripeClient, stripeKeyMatchesEnvironment } from "@/lib/stripe";
+import { createStripeClient, denominatedCheckout, stripeKeyMatchesEnvironment } from "@/lib/stripe";
 
 export async function POST(request: Request) {
   if (!isPaidCheckoutEnabled()) {
@@ -209,6 +209,7 @@ export async function POST(request: Request) {
   const session = reservation.sessionId
     ? await stripe.checkout.sessions.retrieve(reservation.sessionId).catch(() => null)
     : await stripe.checkout.sessions.create({
+    ...denominatedCheckout,
     expires_at: reservation.expiresAt,
     adaptive_pricing: { enabled: false },
     ...(discount ? { discounts: [discount] } : {}),

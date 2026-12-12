@@ -40,8 +40,17 @@ const paidLaunchDecisionEnv = {
   DENOMINATED_STRIPE_AUTOMATIC_TAX_ENABLED: "false",
   DENOMINATED_SUPPORT_EMAIL: "support@getdenominated.com",
   DENOMINATED_SUPPORT_EMAIL_VERIFIED: "true",
-  NEXT_PUBLIC_SUPPORT_URL: "https://example.test/support",
+  NEXT_PUBLIC_SUPPORT_URL: "https://getdenominated.com/support",
 };
+
+test("paid checkout requires the same verified support page shown on Stripe", () => {
+  const env = { ...productionProviders, ...paidLaunchDecisionEnv };
+  for (const url of ["https://example.test/support", "https://getdenominated.com/other"]) {
+    assert.ok(getMissingPaidLaunchEnvVars({ ...env, NEXT_PUBLIC_SUPPORT_URL: url })
+      .includes("NEXT_PUBLIC_SUPPORT_URL"));
+  }
+  assert.equal(isPaidLaunchReady(env), true);
+});
 
 test("paid launch readiness reports missing provider env vars", () => {
   const checks = getProductionReadinessChecks({});

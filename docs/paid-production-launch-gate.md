@@ -22,7 +22,7 @@ be the literal value `true`.
 | `DENOMINATED_STRIPE_AUTOMATIC_TAX_ENABLED` | Explicit `true` or `false` decision for automatic tax on API-created Stripe Checkout Sessions. |
 | `DENOMINATED_SUPPORT_EMAIL` | Monitored customer support email for billing, refunds, and account access. |
 | `DENOMINATED_SUPPORT_EMAIL_VERIFIED` | Set to `true` after testing inbound delivery to support. |
-| `NEXT_PUBLIC_SUPPORT_URL` | Published customer support URL configured in both the app and Stripe. |
+| `NEXT_PUBLIC_SUPPORT_URL` | Use the verified `https://getdenominated.com/support` page linked from Checkout. |
 | `DENOMINATED_EMAIL_FROM` | Verified customer-facing Resend sender, such as `Denominated <reports@approved-domain>`. |
 
 These values do not replace the provider variables reported by
@@ -53,6 +53,10 @@ Production readiness validates provider values, not only their presence:
   Require approved isolation or explicitly authorized routing and verified
   cross-product handling before opening checkout. Do not disable another
   project's endpoint as part of this release.
+- Check a new hosted Checkout session for the Denominated name, icon, colors,
+  support and policy links. These overrides are session-specific. Verify the
+  Portal, return link and receipt identity separately before confirming branding.
+  Do not change the other project's shared support or policy fields by default.
 - Confirm $2.99 monthly, $29 yearly and $89 Lifetime in USD. Configure
   `DENOMINATED_PAID_LAUNCH_AT` in UTC to the second (YYYY-MM-DDTHH:mm:ssZ)
   for the actual paid opening. Set `STRIPE_FOUNDING_PROMOTION_CODE_ID` to the
