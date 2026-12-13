@@ -66,6 +66,8 @@ Production readiness validates provider values, not only their presence:
   changes and pauses. Verify the ID, mode, active status and policy links before
   binding the configuration ID. Test from a linked customer. Do not activate a
   public no-code portal link. Account-wide receipt fields are still shared.
+  Stripe may display only its own policies in the hosted footer. Verify the
+  Denominated links on the app's Billing page and the return from Stripe.
 - Confirm $2.99 monthly, $29 yearly and $89 Lifetime in USD. Configure
   `DENOMINATED_PAID_LAUNCH_AT` in UTC to the second (YYYY-MM-DDTHH:mm:ssZ)
   for the actual paid opening. Set `STRIPE_FOUNDING_PROMOTION_CODE_ID` to the

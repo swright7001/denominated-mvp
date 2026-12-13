@@ -63,6 +63,8 @@ export default function BillingPage() {
           <Link href="/account">Your account</Link>
           <Link href="/support">Contact support</Link>
           <Link href="/legal/refunds">Refund policy</Link>
+          <Link href="/legal/terms">Terms</Link>
+          <Link href="/legal/privacy">Privacy</Link>
         </nav>
       </section>
     </Layout>
