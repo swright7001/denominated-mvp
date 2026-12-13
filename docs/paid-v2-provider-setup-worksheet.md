@@ -6,7 +6,7 @@ file or commit provider values.
 Do not use default Preview values for paid testing. Confirm that the target
 deployment is isolated from the database serving the public site (DEN-136).
 
-## Vercel Preview Values
+## Isolated Preview Values
 
 Use only the isolated paid Preview environment for `codex/paid-launch-finalize`.
 
@@ -22,20 +22,24 @@ Use only the isolated paid Preview environment for `codex/paid-launch-finalize`.
 | `STRIPE_PRO_ANNUAL_PRICE_ID` | Stripe test mode Price | `price_...` | Recurring annual Pro price. |
 | `STRIPE_LIFETIME_PRICE_ID` | Stripe test mode Price | `price_...` | One-time Lifetime price. |
 | `STRIPE_WEBHOOK_SECRET` | Stripe webhook endpoint | `whsec_...` | Signing secret for the Preview webhook endpoint. |
+| `STRIPE_BILLING_PORTAL_CONFIGURATION_ID` | Denominated test portal | `bpc_...` | Dedicated, active, non-default configuration in the same sandbox. |
 | `DENOMINATED_STRIPE_AUTOMATIC_TAX_ENABLED` | Sandbox tax verification | `true` | Test location collection on all three plans. |
 | `DENOMINATED_STRIPE_WEBHOOK_SYNC_SECRET` | Generate locally | random secret string | Same exact value must also be set in Convex. |
 | `RESEND_API_KEY` | Resend dashboard | `re_...` | Required before paid/account email flows are launch-ready. |
 | `DENOMINATED_EMAIL_FROM` | Resend verified sender | `Denominated <reports@domain>` | Preview may use `onboarding@resend.dev`; Production may not. |
-| `NEXT_PUBLIC_APP_URL` | Vercel Preview URL or stable branch alias | `https://...vercel.app` | Should point at the Preview URL used for checkout returns. |
+| `NEXT_PUBLIC_APP_URL` | Stable isolated test site | HTTPS URL | Netlify QA: exact primary netlify.app URL. Existing Vercel QA: the approved stable Preview alias only. |
 
-Generate a random 32-byte Preview webhook sync secret and set it through the
-provider dashboards in the isolated Preview and its matching test database.
+For a new isolated backend, generate a random 32-byte Preview webhook sync
+secret and set it through the provider dashboards in Preview and its matching
+test database. For an existing backend, coordinate updates with all clients.
+Use a unique endpoint signing secret per Stripe destination. Keep only one
+fulfillment path active per sandbox/backend when rehearsing checkout.
 Never use default CLI targets, put credentials in commands, or reuse live keys.
 
 ## Clerk Setup
 
 1. Create or choose the Clerk app used for Denominated Preview.
-2. Add the active Vercel Preview URL to allowed redirect/origin settings.
+2. Add the exact test site URL to the development app's allowed origins.
 3. Create the Convex JWT template with audience/application ID `convex`.
 4. Copy the Clerk issuer URL into `CLERK_JWT_ISSUER_DOMAIN`.
 5. Confirm `/sign-up` and `/sign-in` render Clerk instead of the local fallback
@@ -47,7 +51,7 @@ Never use default CLI targets, put credentials in commands, or reuse live keys.
 2. Confirm `convex/auth.config.ts` trusts the Clerk issuer from
    `CLERK_JWT_ISSUER_DOMAIN`.
 3. Set `DENOMINATED_STRIPE_WEBHOOK_SYNC_SECRET` in Convex with the same value as
-   Vercel Preview.
+   the isolated Preview.
 4. After redeploy, verify signed-in users can save scenarios to Convex account
    storage.
 
@@ -101,10 +105,12 @@ Subscribe to:
 - `customer.subscription.created`
 - `customer.subscription.updated`
 - `customer.subscription.deleted`
+- `customer.subscription.paused`
+- `customer.subscription.resumed`
 - `invoice.payment_succeeded`
 - `invoice.payment_failed`
 
-Copy the endpoint signing secret into Vercel Preview as
+Store only this endpoint's signing secret in the isolated test site as
 `STRIPE_WEBHOOK_SECRET`.
 
 ## Checkout Flag Order
