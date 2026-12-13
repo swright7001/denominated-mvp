@@ -1,6 +1,10 @@
 import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
+  env: {
+    DENOMINATED_NETLIFY_CONTEXT: process.env.NETLIFY === "true"
+      ? process.env.CONTEXT || "unknown" : "",
+  },
   async headers() {
     return [
       {

@@ -1,0 +1,66 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { previewTarget } from "./fixtures/preview";
+import { isClerkConfigured } from "../src/lib/auth";
+import { billingOrigin, deploymentStage } from "../src/lib/deployment";
+import { billingTargetMatches, shouldBlockProductionPaidCheckout } from "../src/lib/production-readiness";
+import { stripeKeyMatchesEnvironment } from "../src/lib/stripe";
+import { GET } from "../src/app/api/readiness/paid-preview/route";
+
+const netlify = {
+  SITE_ID: "site", SITE_NAME: "denominated-qa",
+  URL: "https://denominated-qa.netlify.app",
+  DENOMINATED_NETLIFY_CONTEXT: "production",
+};
+const live = {
+  ...netlify, URL: "https://getdenominated.com",
+  DENOMINATED_ENV: "production", STRIPE_SECRET_KEY: "sk_live_fixture",
+};
+
+test("a published Netlify QA site is still isolated test mode at build and runtime", () => {
+  const qa = { ...previewTarget, VERCEL_ENV: undefined, ...netlify, NEXT_PUBLIC_APP_URL: netlify.URL };
+  for (const env of [qa, { ...qa, NETLIFY: "true", CONTEXT: "production" }]) {
+    assert.equal(deploymentStage(env), "preview");
+    assert.equal(isClerkConfigured(env), true);
+    assert.equal(billingTargetMatches(env), true);
+    assert.equal(stripeKeyMatchesEnvironment({ ...env, STRIPE_SECRET_KEY: "sk_test_fixture" }), true);
+    for (const invalid of [
+      { NEXT_PUBLIC_APP_URL: live.URL }, { URL: "https://other.netlify.app" },
+      { CONVEX_DEPLOYMENT: "dev:strong-sandpiper-314", NEXT_PUBLIC_CONVEX_URL: "https://strong-sandpiper-314.convex.cloud" },
+      { CLERK_SECRET_KEY: "sk_live_fixture" },
+    ]) {
+      assert.equal(isClerkConfigured({ ...env, ...invalid }), false);
+      assert.equal(billingTargetMatches({ ...env, ...invalid }), false);
+    }
+  }
+});
+
+test("Netlify drafts and misconfigured targets cannot inherit live Stripe access", () => {
+  for (const invalid of [
+    { DENOMINATED_NETLIFY_CONTEXT: "deploy-preview" }, { DENOMINATED_NETLIFY_CONTEXT: "branch-deploy" },
+    { DENOMINATED_NETLIFY_CONTEXT: undefined }, { DENOMINATED_ENV: undefined },
+    { SITE_ID: undefined }, { URL: netlify.URL }, { VERCEL_ENV: "production" },
+  ]) {
+    const env = { ...live, ...invalid };
+    assert.equal(deploymentStage(env), "preview");
+    assert.equal(stripeKeyMatchesEnvironment(env), false);
+    assert.equal(billingTargetMatches(env), false);
+  }
+});
+
+test("Netlify live keeps readiness gates, hides diagnostics and pins the billing return", async () => {
+  assert.equal(deploymentStage(live), "production");
+  assert.equal(stripeKeyMatchesEnvironment(live), true);
+  assert.equal(shouldBlockProductionPaidCheckout(live), true);
+  const path = netlify.URL + "/api/checkout/stripe";
+  assert.equal(billingOrigin(path, live), live.URL);
+  assert.equal(billingOrigin(path, netlify), netlify.URL);
+  assert.equal(billingOrigin(path, { VERCEL_ENV: "production" }), live.URL);
+  const original = process.env;
+  try {
+    process.env = { ...original, ...live };
+    assert.equal((await GET()).status, 404);
+  } finally {
+    process.env = original;
+  }
+});

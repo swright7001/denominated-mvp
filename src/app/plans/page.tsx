@@ -13,7 +13,7 @@ import { CheckoutButton } from "@/components/CheckoutButton";
 import { Layout } from "@/components/Layout";
 import { DISCLAIMER } from "@/components/Footer";
 import {
-  checkoutPlans, formatPlanPrice, foundingCode, foundingDiscount,
+  checkoutPlans, checkoutSelection, formatPlanPrice, foundingCode, foundingDiscount,
   isPaidCheckoutEnabled, lifetimeOffer, type CheckoutPlanId,
 } from "@/lib/checkout";
 import { billingTargetMatches, shouldBlockProductionPaidCheckout } from "@/lib/production-readiness";
@@ -56,7 +56,7 @@ const tiers = [
     cadence: "with email signup",
     icon: Sparkles,
     summary: "Save your first scenario and see how it changes.",
-    body: "A light account gives you one saved scenario, a basic watchlist view, and opt-in educational updates.",
+    body: "Save one goal, keep your assumptions handy, and compare its BTC cost with the day you saved it.",
     cta: "Save a Scenario",
     href: "/calculator",
     featured: false,
@@ -70,7 +70,7 @@ const tiers = [
     icon: Clock,
     summary:
       "Track real-life costs over time with a personal purchasing-power dashboard.",
-    body: "Unlimited saved scenarios, full watchlist, daily snapshots, weekly reports, email reports, and historical comparison.",
+    body: "Save unlimited scenarios, compare today with your saved costs, and get daily snapshots and optional weekly email reports.",
     cta: "Preview Pro Tools",
     href: "/dashboard",
     featured: true,
@@ -83,7 +83,7 @@ const tiers = [
     cadence: "one-time payment",
     icon: Infinity,
     summary: planEntitlements.lifetime.positioning,
-    body: "All Pro features for as long as Denominated offers the product. Future tools are included unless marked separately at launch.",
+    body: "All Pro features for as long as Denominated offers the product, with no monthly or annual renewal.",
     cta: "View Lifetime Fit",
     href: "#matrix",
     featured: false,
@@ -163,16 +163,16 @@ const features = [
     lifetime: "All scenarios",
   },
   {
-    feature: "Historical comparison",
+    feature: "Compare with the day you saved",
     free: "Not included",
-    account: "Not included",
+    account: "1 scenario",
     pro: "Included",
     lifetime: "Included",
   },
   {
     feature: "Email reports",
     free: "Not included",
-    account: "Education only",
+    account: "Not included",
     pro: "Included",
     lifetime: "Included",
   },
@@ -180,27 +180,24 @@ const features = [
     feature: "Private share links and PDF exports",
     free: "Not included",
     account: "Not included",
-    pro: "Included",
-    lifetime: "Included",
+    pro: "Planned",
+    lifetime: "Planned",
   },
   {
     feature: "Custom categories and assumption presets",
     free: "Not included",
     account: "Not included",
-    pro: "Included",
-    lifetime: "Included",
-  },
-  {
-    feature: "Early access to future premium tools",
-    free: "Not included",
-    account: "Not included",
-    pro: "Not default",
-    lifetime: "Included",
+    pro: "Planned",
+    lifetime: "Planned",
   },
 ];
 
-export default async function PlansPage() {
+export default async function PlansPage({ searchParams }: {
+  searchParams: Promise<Record<string, string | string[] | undefined>>;
+}) {
   await connection();
+  const { plan, quote } = await searchParams;
+  const selection = checkoutSelection(plan, quote);
   const offer = lifetimeOffer();
   const enabled = isPaidCheckoutEnabled() && billingTargetMatches() && !shouldBlockProductionPaidCheckout();
   const offerEnd = enabled && offer.ends && process.env.STRIPE_FOUNDING_PROMOTION_CODE_ID
@@ -278,6 +275,7 @@ export default async function PlansPage() {
                         <CheckoutButton
                           key={planId}
                           planId={planId}
+                          selectedQuote={selection?.id === planId ? selection.amount : undefined}
                           expectedAmount={lifetime ? offer.amount : checkoutPlans[planId].amountCents}
                           featured={tier.featured}
                         />

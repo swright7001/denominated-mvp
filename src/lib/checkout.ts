@@ -1,4 +1,5 @@
 import type Stripe from "stripe";
+import { deploymentStage } from "./deployment";
 import { isValidEmail, normalizeEmail } from "./account";
 import type { PlanTier } from "./entitlements";
 import type { SubscriptionStatus } from "./billing";
@@ -119,6 +120,24 @@ export function getCheckoutPlan(id: CheckoutPlanId) {
   return checkoutPlans[id];
 }
 
+// Carry only a plan and the displayed quote through Clerk. The server still
+// calculates the amount independently on every explicit checkout request.
+export function checkoutAuthPath(action: "sign-in" | "sign-up", id: CheckoutPlanId, amount: number) {
+  const target = `/plans?plan=${id}&quote=${amount}#checkout-${id}`;
+  return `/${action}?redirect_url=${encodeURIComponent(target)}`;
+}
+
+export function checkoutSelection(plan: unknown, quote: unknown) {
+  const id = parseCheckoutPlanId(plan);
+  if (!id || typeof quote !== "string") return null;
+  const price = checkoutPlans[id].amountCents;
+  if (quote === String(price)) return { id, amount: price };
+  if (id === "lifetime" && quote === String(price - foundingDiscount)) {
+    return { id, amount: price - foundingDiscount };
+  }
+  return null;
+}
+
 // Other endpoints on this Stripe account interpret client_reference_id as a
 // lead. Keep the binding in Denominated metadata and the server reservation.
 export function checkoutMetadata(
@@ -175,7 +194,7 @@ export function matchesCheckoutPrice(
 ) {
   if (
     !price.active || price.id !== getCheckoutPriceId(plan, env) ||
-    price.livemode !== (env.VERCEL_ENV === "production") ||
+    price.livemode !== (deploymentStage(env) === "production") ||
     price.currency !== "usd" || price.unit_amount !== plan.amountCents ||
     price.billing_scheme !== "per_unit" || price.transform_quantity ||
     price.custom_unit_amount

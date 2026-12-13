@@ -30,6 +30,7 @@ const productionProviders = {
 };
 
 const paidLaunchDecisionEnv = {
+  STRIPE_BILLING_PORTAL_CONFIGURATION_ID: "bpc_Denominated123",
   DENOMINATED_PAID_LAUNCH_AT: "2020-01-01T00:00:00Z",
   DENOMINATED_STRIPE_BRANDING_CONFIRMED: "true",
   DENOMINATED_LEGAL_SIGNOFF: "true",
@@ -142,6 +143,7 @@ test("paid launch readiness stays false until business decisions are explicit", 
   assert.equal(isPaidLaunchReady(env), false);
   assert.deepEqual(getMissingPaidLaunchEnvVars(env), [
     "DENOMINATED_STRIPE_BRANDING_CONFIRMED",
+    "STRIPE_BILLING_PORTAL_CONFIGURATION_ID",
     "DENOMINATED_LEGAL_SIGNOFF",
     "DENOMINATED_OPERATOR_NAME",
     "DENOMINATED_LEGAL_EFFECTIVE_DATE",
@@ -228,6 +230,9 @@ test("production billing requires the approved data target even with a productio
     assert.equal(billingTargetMatches({ ...env, ...badTarget }), false);
   }
   for (const badSale of [
+    { STRIPE_BILLING_PORTAL_CONFIGURATION_ID: undefined },
+    { STRIPE_BILLING_PORTAL_CONFIGURATION_ID: "bpc_" },
+    { STRIPE_BILLING_PORTAL_CONFIGURATION_ID: "default" },
     { DENOMINATED_PAID_LAUNCH_AT: undefined },
     { DENOMINATED_EMAIL_FROM: "reports@other.example" },
     { STRIPE_PRO_MONTHLY_PRICE_ID: env.STRIPE_PRO_ANNUAL_PRICE_ID },

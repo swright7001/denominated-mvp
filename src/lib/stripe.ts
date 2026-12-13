@@ -1,4 +1,5 @@
 import Stripe from "stripe";
+import { deploymentStage } from "./deployment";
 import { absoluteUrl, siteConfig } from "./site";
 
 export const stripeApiVersion = "2026-05-27.dahlia";
@@ -26,7 +27,7 @@ export const denominatedCheckout = {
 export function stripeKeyMatchesEnvironment(
   env: Record<string, string | undefined> = process.env,
 ) {
-  const prefix = env.VERCEL_ENV === "production" ? "sk_live_" : "sk_test_";
+  const prefix = deploymentStage(env) === "production" ? "sk_live_" : "sk_test_";
   return Boolean(env.STRIPE_SECRET_KEY?.startsWith(prefix));
 }
 

@@ -56,7 +56,7 @@ export const proConversionCopy: Record<
     features: [
       "Daily purchasing-power snapshot",
       "BTC movement impact across saved scenarios",
-      "Historical comparisons over time",
+      "Compare today with the day you saved",
       "Personal dashboard for recurring use",
     ],
     primaryCta: "Compare Plans",
@@ -71,7 +71,7 @@ export const proConversionCopy: Record<
       "Weekly cost-of-life report",
       "Saved scenario highlights",
       "Educational note of the week",
-      "Optional email report foundation",
+      "Optional weekly email",
     ],
     primaryCta: "Compare Plans",
     secondaryCta: "Run a Free Scenario",
@@ -112,8 +112,8 @@ export const proConversionCopy: Record<
     features: [
       "Unlimited saved scenarios",
       "BTC movement impact across all saved goals",
-      "Historical comparisons over time",
-      "Private share links and PDF/report exports",
+      "Compare today with the day you saved",
+      "Daily snapshots and weekly reports",
     ],
     primaryCta: "Compare Plans",
     secondaryCta: "Run a Free Scenario",

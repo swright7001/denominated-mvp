@@ -3,6 +3,8 @@ import assert from "node:assert/strict";
 import type Stripe from "stripe";
 import { stripeKeyMatchesEnvironment } from "../src/lib/stripe";
 import {
+  checkoutAuthPath,
+  checkoutSelection,
   getCheckoutPlan,
   getCheckoutAccountConflict,
   getCheckoutCustomer,
@@ -18,6 +20,29 @@ import {
   paidCheckoutEnabledEnvVar,
   stripeAutomaticTaxEnabledEnvVar,
 } from "../src/lib/checkout";
+
+test("sign-in and signup carry the original plan and quote without initiating payment", () => {
+  for (const [id, amount] of [["proMonthly", 299], ["proAnnual", 2900], ["lifetime", 5900], ["lifetime", 8900]] as const) {
+    for (const action of ["sign-in", "sign-up"] as const) {
+      const auth = new URL(checkoutAuthPath(action, id, amount), "https://getdenominated.com");
+      assert.equal(auth.pathname, "/" + action);
+      const target = new URL(auth.searchParams.get("redirect_url")!, auth);
+      assert.equal(target.origin, auth.origin);
+      assert.equal(target.pathname, "/plans");
+      assert.equal(target.hash, "#checkout-" + id);
+      assert.deepEqual(checkoutSelection(target.searchParams.get("plan"), target.searchParams.get("quote")), { id, amount });
+    }
+  }
+});
+
+test("untrusted redirects, duplicate values and made-up discounts cannot select a checkout", () => {
+  for (const input of [
+    ["//example.com", "299"], ["proAnnual", "299"], ["lifetime", "1"],
+    ["proMonthly", ["299"]], [["proMonthly"], "299"], ["lifetime", "5900&redirect_url=//other.test"],
+  ]) {
+    assert.equal(checkoutSelection(input[0], input[1]), null);
+  }
+});
 
 test("parseCheckoutPlanId accepts known checkout plans only", () => {
   assert.equal(parseCheckoutPlanId("proMonthly"), "proMonthly");

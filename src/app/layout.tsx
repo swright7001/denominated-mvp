@@ -6,6 +6,7 @@ import { SpeedInsights } from "@vercel/speed-insights/next";
 import { ConvexClientProvider } from "@/components/ConvexClientProvider";
 import { isClerkConfigured, signInPath, signUpPath } from "@/lib/auth";
 import { isConvexConfigured } from "@/lib/convex";
+import { deploymentStage } from "@/lib/deployment";
 import { siteConfig } from "@/lib/site";
 import { themeInitScript } from "@/lib/theme";
 import "./globals.css";
@@ -62,8 +63,8 @@ export const metadata: Metadata = {
     images: [siteConfig.ogImage],
   },
   robots: {
-    index: true,
-    follow: true,
+    index: deploymentStage() !== "preview",
+    follow: deploymentStage() !== "preview",
   },
 };
 
@@ -93,8 +94,8 @@ export default function RootLayout({
       </head>
       <body className="min-h-full flex flex-col">
         {page}
-        <Analytics />
-        <SpeedInsights />
+        {process.env.VERCEL_ENV && <Analytics />}
+        {process.env.VERCEL_ENV && <SpeedInsights />}
       </body>
     </html>
   );

@@ -26,7 +26,7 @@ import {
   getMissingPaidLaunchEnvVars,
   shouldBlockProductionPaidCheckout,
 } from "@/lib/production-readiness";
-import { resolveRequestAppOrigin } from "@/lib/site";
+import { billingOrigin } from "@/lib/deployment";
 import { createStripeClient, denominatedCheckout, stripeKeyMatchesEnvironment } from "@/lib/stripe";
 
 export async function POST(request: Request) {
@@ -163,7 +163,7 @@ export async function POST(request: Request) {
   }
 
   const stripe = createStripeClient(process.env.STRIPE_SECRET_KEY!);
-  const origin = resolveRequestAppOrigin({ requestUrl: request.url });
+  const origin = billingOrigin(request.url);
   const priceId = getCheckoutPriceId(plan);
   const price = await stripe.prices.retrieve(priceId).catch(() => null);
   if (!price || !matchesCheckoutPrice(plan, price)) {

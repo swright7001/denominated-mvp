@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { deploymentStage } from "@/lib/deployment";
 import { fetchMutation } from "convex/nextjs";
 import Stripe from "stripe";
 import { api } from "../../../../../convex/_generated/api";
@@ -61,7 +62,7 @@ export async function POST(request: Request) {
     );
   }
 
-  if (event.livemode !== (process.env.VERCEL_ENV === "production")) {
+  if (event.livemode !== (deploymentStage() === "production")) {
     return NextResponse.json({ error: "Wrong Stripe environment." }, { status: 400 });
   }
 

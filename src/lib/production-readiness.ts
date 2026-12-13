@@ -1,5 +1,7 @@
 import { checkoutPlans, paidLaunchWindow } from "./checkout";
+import { billingPortalConfiguration } from "./billing";
 import { previewTargetErrors } from "./convex";
+import { deploymentStage } from "./deployment";
 import { absoluteUrl, siteConfig } from "./site";
 import { getSupportContact } from "./support";
 
@@ -115,7 +117,7 @@ const requiredPaidLaunchDecisionGroups = [
   {
     id: "stripe-branding",
     label: "Stripe customer-facing branding confirmed",
-    envVars: ["DENOMINATED_STRIPE_BRANDING_CONFIRMED"],
+    envVars: ["DENOMINATED_STRIPE_BRANDING_CONFIRMED", "STRIPE_BILLING_PORTAL_CONFIGURATION_ID"],
     details:
       "Checkout and Billing Portal must show Denominated branding and an accurate customer support path.",
   },
@@ -274,7 +276,7 @@ function isValidProductionProviderValue(key: string, value: string, env: Env) {
 
 // Keep fulfillment and customer self-service working when purchases are paused.
 export function billingTargetMatches(env: Env = process.env) {
-  if (env.VERCEL_ENV !== "production") return !previewTargetErrors(env).length;
+  if (deploymentStage(env) !== "production") return !previewTargetErrors(env).length;
   return ["CONVEX_DEPLOYMENT", "NEXT_PUBLIC_CONVEX_URL", "CLERK_JWT_ISSUER_DOMAIN", "NEXT_PUBLIC_APP_URL"]
     .every((key) => isValidProductionProviderValue(key, env[key] ?? "", env));
 }
@@ -308,6 +310,10 @@ function getPaidLaunchDecisionChecks(env: Env): ReadinessCheck[] {
         key === "DENOMINATED_TAX_SIGNOFF"
       ) {
         return !isAffirmative(env[key]);
+      }
+
+      if (key === "STRIPE_BILLING_PORTAL_CONFIGURATION_ID") {
+        return !billingPortalConfiguration(env);
       }
 
       if (key === "DENOMINATED_STRIPE_AUTOMATIC_TAX_ENABLED") {
@@ -388,7 +394,7 @@ export function isPaidLaunchReady(env: Env = process.env, now = Date.now()) {
 }
 
 export function shouldBlockProductionPaidCheckout(env: Env = process.env) {
-  return env.VERCEL_ENV === "production" && !isPaidLaunchReady(env);
+  return deploymentStage(env) === "production" && !isPaidLaunchReady(env);
 }
 
 export function getMissingPaidLaunchEnvVars(env: Env = process.env) {
@@ -437,7 +443,7 @@ export function getPaidPreviewReadinessSummary(
     env.DENOMINATED_ENABLE_PAID_CHECKOUT?.toLowerCase() === "true";
 
   return {
-    environment: env.VERCEL_ENV ?? "local",
+    environment: deploymentStage(env),
     providerSetupReady: isPaidPreviewProviderSetupReady(env),
     checkoutFlagEnabled,
     readyProviderGroups: checks

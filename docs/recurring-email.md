@@ -40,12 +40,12 @@ in flight.
 3. Scheduled delivery runs in Convex, so configure its own `RESEND_API_KEY`,
    `DENOMINATED_EMAIL_FROM`, `NEXT_PUBLIC_APP_URL`, `CLERK_SECRET_KEY`, and
    `CLERK_JWT_ISSUER_DOMAIN` in the intended Convex environment. The Clerk key
-   must belong to the issuer used for account identities. Vercel variables do
-   not automatically propagate to Convex. Manual delivery still uses Vercel's
+   must belong to the issuer used for account identities. Hosting variables do
+   not automatically propagate to Convex. Manual delivery still uses the web host's
    variables. The scheduled sender rejects `resend.dev` and non-Denominated
    domains, including the HMH sender. The Convex runtime supports direct
    variable reads; spreading `process.env` silently omits these settings.
-   A passing Vercel readiness check cannot verify scheduled delivery.
+   A passing web readiness check cannot verify scheduled delivery.
 4. Keep `DENOMINATED_ENABLE_RECURRING_EMAIL` unset until a verified sender and
    an approved delivery test are ready. Deploy the backend to the intended
    environment; enable this flag there only when ready to send. Disabling it

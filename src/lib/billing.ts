@@ -6,6 +6,11 @@ import { cancelsAtPeriodEnd, subscriptionPeriodEnd } from "./stripe-renewal";
 
 type BillingPlanTier = Exclude<PlanTier, "noAccount">;
 
+export function billingPortalConfiguration(env: Record<string, string | undefined> = process.env) {
+  const id = env.STRIPE_BILLING_PORTAL_CONFIGURATION_ID;
+  return id && /^bpc_[A-Za-z0-9]+$/.test(id) ? id : undefined;
+}
+
 export type SubscriptionStatus =
   | "active"
   | "trialing"

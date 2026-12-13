@@ -1,3 +1,5 @@
+import { deploymentStage, previewOrigin } from "./deployment";
+
 type Env = Record<string, string | undefined>;
 
 // DEN-136: the public site uses a dev-typed database, so a "dev:" prefix
@@ -9,7 +11,7 @@ export function previewTargetErrors(env: Env = process.env, client: Env = env ==
   NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY: process.env.NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY,
   NEXT_PUBLIC_APP_URL: process.env.NEXT_PUBLIC_APP_URL,
 } : env): string[] {
-  if (env.VERCEL_ENV !== "preview") return [];
+  if (deploymentStage(env) !== "preview") return [];
   const deployment = /^(?:dev|preview):([a-z0-9-]+)$/.exec(env.CONVEX_DEPLOYMENT ?? "")?.[1];
   const errors: string[] = [];
   if (!deployment || deployment === "strong-sandpiper-314" || deployment === "handsome-tortoise-483" ||
@@ -24,7 +26,7 @@ export function previewTargetErrors(env: Env = process.env, client: Env = env ==
     errors.push("NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY");
   }
   if (!env.CLERK_SECRET_KEY?.startsWith("sk_test_")) errors.push("CLERK_SECRET_KEY");
-  if (env.NEXT_PUBLIC_APP_URL !== "https://denominated-paid-v2-preview.vercel.app" ||
+  if (env.NEXT_PUBLIC_APP_URL !== previewOrigin(env) ||
       client.NEXT_PUBLIC_APP_URL !== env.NEXT_PUBLIC_APP_URL) {
     errors.push("NEXT_PUBLIC_APP_URL");
   }

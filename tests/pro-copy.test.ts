@@ -8,6 +8,15 @@ import {
 
 const moments = Object.keys(proConversionCopy) as ProConversionMoment[];
 
+test("paid previews do not promise unshipped exports or categories", () => {
+  for (const moment of moments) {
+    const { features, body } = getProConversionCopy(moment);
+    if (/private share|pdf|preset|custom scenario categories/i.test(features.join(" "))) {
+      assert.match(body, /planned/);
+    }
+  }
+});
+
 test("all Pro conversion moments have complete reusable copy", () => {
   for (const moment of moments) {
     const copy = getProConversionCopy(moment);

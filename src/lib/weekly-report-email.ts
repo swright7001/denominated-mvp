@@ -1,4 +1,5 @@
 import type { BTCPriceResult } from "./btc-price";
+import { deploymentStage } from "./deployment";
 import { calculateScenario, formatBTC } from "./calculations";
 import {
   formatCurrency,
@@ -40,7 +41,7 @@ export function getWeeklyReportEmailEnv(env: Env = process.env) {
     return null;
   }
 
-  if (env.VERCEL_ENV === "production" && /@resend\.dev>?$/i.test(from)) {
+  if (deploymentStage(env) === "production" && /@resend\.dev>?$/i.test(from)) {
     return null;
   }
 

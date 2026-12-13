@@ -13,6 +13,7 @@ be the literal value `true`.
 | Environment variable | Evidence required before setting it |
 | --- | --- |
 | `DENOMINATED_STRIPE_BRANDING_CONFIRMED` | Stripe Checkout and Billing Portal show Denominated branding, support details, and accurate legal identity. |
+| `STRIPE_BILLING_PORTAL_CONFIGURATION_ID` | Verified non-default Denominated `bpc_...` in the same Stripe mode. Required for live sales and portal access even while new sales are paused. |
 | `DENOMINATED_LEGAL_SIGNOFF` | The owner or a qualified legal professional has approved the paid Terms, Privacy, and Refund policies. |
 | `DENOMINATED_OPERATOR_NAME` | Accurate legal/operator identity for the published policies. |
 | `DENOMINATED_LEGAL_EFFECTIVE_DATE` | Effective date for the approved policies in `YYYY-MM-DD` format. |
@@ -57,7 +58,14 @@ Production readiness validates provider values, not only their presence:
 - Check a new hosted Checkout session for the Denominated name, icon, colors,
   support and policy links. These overrides are session-specific. Verify the
   Portal, return link and receipt identity separately before confirming branding.
-  Do not change the other project's shared support or policy fields by default.
+  Leave Studio's defaults and account-wide receipt, support, policy and webhook
+  settings unchanged. Create a separate [portal configuration](https://docs.stripe.com/api/customer_portal/configurations/create)
+  for Denominated in each mode. Set a Denominated headline, canonical
+  `/legal/privacy` and `/legal/terms` links and `/billing` return. Enable invoice
+  history, payment method updates and end-of-period cancellation. Disable plan
+  changes and pauses. Verify the ID, mode, active status and policy links before
+  binding the configuration ID. Test from a linked customer. Do not activate a
+  public no-code portal link. Account-wide receipt fields are still shared.
 - Confirm $2.99 monthly, $29 yearly and $89 Lifetime in USD. Configure
   `DENOMINATED_PAID_LAUNCH_AT` in UTC to the second (YYYY-MM-DDTHH:mm:ssZ)
   for the actual paid opening. Set `STRIPE_FOUNDING_PROMOTION_CODE_ID` to the
@@ -83,6 +91,38 @@ Before opening sales, confirm that the production host permits commercial use
 and record the decision on DEN-102. Check the [hosting terms](https://vercel.com/legal/terms)
 again after an ownership, host or plan change. This is a manual review, not
 a checkout setting. Get owner approval for any expense or project transfer.
+
+## Netlify release
+
+1. Use a separate Free site with no Git integration, custom domain, live data,
+   live keys or scheduled sends. Run `netlify build --context deploy-preview`
+   and a draft deployment. Keep sales off for the first smoke test. Confirm
+   no indexing, the calculator, account fallback, and disabled purchases.
+   For sandbox QA use the site's main HTTPS netlify.app URL as
+   `NEXT_PUBLIC_APP_URL`, the isolated QA Convex URL and matching deployment,
+   development Clerk, sandbox Stripe prices and a separately signed endpoint.
+   Set environment values in Netlify at build **and** function runtime, not
+   in version control. Never reuse a disabled, expiring or live QA target.
+2. The [Free plan](https://www.netlify.com/pricing/) can pause **all** team
+   sites at the usage cap, including webhooks. Check credit headroom and usage
+   alerts before launch. No auto recharge or paid add-ons. Pause new sales if
+   headroom is insufficient. Preserve the handler for paid subscriptions;
+   reconcile Stripe event deliveries and account access after any interruption.
+3. Only after verifying QA and receiving cutover approval, prepare a separate
+   production site. Keep Git auto-publish off. Use a production-context build
+   with `DENOMINATED_ENV=production` and Netlify's primary URL exactly
+   `https://getdenominated.com`. Never substitute `VERCEL_ENV`. Netlify's
+   [function variables](https://docs.netlify.com/build/functions/environment-variables/)
+   omit build context, so Next inlines only the non-secret build context.
+   No QA secrets, no paid flag yet. Follow [data cutover](convex-cutover.md).
+   Verify client and server bindings, TLS, Clerk redirects, save/reload, the
+   canonical webhook and billing return before opening. Keep mail and Clerk
+   DNS records intact. Record old web DNS targets and the recovery deployment.
+4. Rollback before writes: keep purchases disabled, restore the previous
+   web records and confirm the free site. After writes or charges, do not
+   revert storage or send customers to a host without webhook support.
+   Disable new purchases, redeploy, preserve the active data target, Portal
+   and signed fulfillment, and reconcile pending events before resuming.
 
 ## Release sequence
 
