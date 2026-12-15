@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { previewTarget } from "./fixtures/preview";
-import { isClerkConfigured } from "../src/lib/auth";
+import { isClerkConfigured, isClerkProxyConfigured } from "../src/lib/auth";
 import { billingOrigin, deploymentStage } from "../src/lib/deployment";
 import {
   billingTargetMatches, getPaidPreviewReadinessSummary, getProductionReadinessChecks,
@@ -37,6 +37,25 @@ test("a published Netlify QA site is still isolated test mode at build and runti
       assert.equal(billingTargetMatches({ ...env, ...invalid }), false);
     }
   }
+});
+
+test("the Netlify edge proxy can use public build metadata without relaxing server checks", () => {
+  const edge = { ...previewTarget, VERCEL_ENV: undefined, NEXT_PUBLIC_APP_URL: netlify.URL,
+    DENOMINATED_NETLIFY_CONTEXT: "production", DENOMINATED_ENV: "preview" };
+  const proxy = (overrides = {}, origin = netlify.URL) => isClerkProxyConfigured(
+    origin, { ...edge, ...overrides }, netlify.SITE_NAME, netlify.URL, "production", netlify.SITE_ID,
+  );
+  assert.equal(proxy(), true);
+  assert.equal(proxy({ URL: "http://denominated-qa.netlify.app" }), true);
+  assert.equal(proxy({}, live.URL), false);
+  assert.equal(proxy({}, "https://other.netlify.app"), false);
+  assert.equal(isClerkConfigured(edge), false);
+  assert.equal(billingTargetMatches(edge), false);
+  for (const invalid of [
+    { CLERK_SECRET_KEY: "sk_live_wrong" }, { NEXT_PUBLIC_APP_URL: live.URL },
+    { CONVEX_DEPLOYMENT: "dev:strong-sandpiper-314" },
+  ]) assert.equal(proxy(invalid), false);
+  assert.equal(isClerkProxyConfigured(previewTarget.NEXT_PUBLIC_APP_URL, previewTarget, "", "", ""), true);
 });
 
 test("Netlify QA requires mail isolation instead of claiming delivery is ready", () => {

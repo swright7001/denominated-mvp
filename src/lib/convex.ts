@@ -6,11 +6,15 @@ type Env = Record<string, string | undefined>;
 // alone cannot establish isolation. Check the public client and server pair.
 // Next inlines public settings in the built client. The server can still
 // receive different runtime values, so require both views to agree.
-export function previewTargetErrors(env: Env = process.env, client: Env = env === process.env ? {
-  NEXT_PUBLIC_CONVEX_URL: process.env.NEXT_PUBLIC_CONVEX_URL,
-  NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY: process.env.NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY,
-  NEXT_PUBLIC_APP_URL: process.env.NEXT_PUBLIC_APP_URL,
-} : env): string[] {
+export function builtClientTarget(env: Env) {
+  return env === process.env ? {
+    NEXT_PUBLIC_CONVEX_URL: process.env.NEXT_PUBLIC_CONVEX_URL,
+    NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY: process.env.NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY,
+    NEXT_PUBLIC_APP_URL: process.env.NEXT_PUBLIC_APP_URL,
+  } : env;
+}
+
+export function previewTargetErrors(env: Env = process.env, client: Env = builtClientTarget(env)): string[] {
   if (deploymentStage(env) !== "preview") return [];
   const deployment = /^(?:dev|preview):([a-z0-9-]+)$/.exec(env.CONVEX_DEPLOYMENT ?? "")?.[1];
   const errors: string[] = [];
