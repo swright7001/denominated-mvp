@@ -15,6 +15,19 @@ test("the Portal return page offers customer help without provider diagnostics",
     /launch readiness|provider setup|CLERK_SECRET_KEY|STRIPE_SECRET_KEY|manual signoff/i);
 });
 
+test("only the Netlify sandbox displays the test payment warning", () => {
+  const original = process.env;
+  try {
+    process.env = { ...original, SITE_ID: "sandbox", DENOMINATED_ENV: "preview" };
+    assert.match(renderToStaticMarkup(createElement(BillingPage)), /No real payments/);
+    process.env = { ...original, SITE_ID: "live", DENOMINATED_ENV: "production",
+      DENOMINATED_NETLIFY_CONTEXT: "production", URL: "https://getdenominated.com", VERCEL_ENV: undefined };
+    assert.doesNotMatch(renderToStaticMarkup(createElement(BillingPage)), /No real payments/);
+  } finally {
+    process.env = original;
+  }
+});
+
 test("billing shows free account status and preserves access to past invoices", () => {
   for (const stripeCustomerId of [undefined, "linked"]) {
     const markup = renderToStaticMarkup(createElement(AccountBilling, {
