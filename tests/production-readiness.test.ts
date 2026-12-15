@@ -1,6 +1,8 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { previewTarget } from "./fixtures/preview";
 import {
+  billingTargetMatches,
   getMissingPaidLaunchEnvVars,
   getPaidPreviewReadinessSummary,
   getPaidPreviewVerificationChecks,
@@ -10,7 +12,26 @@ import {
   shouldBlockProductionPaidCheckout,
 } from "../src/lib/production-readiness";
 
+const productionProviders = {
+  NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY: "pk_live_123",
+  CLERK_SECRET_KEY: "sk_live_123",
+  CONVEX_DEPLOYMENT: "prod:handsome-tortoise-483",
+  NEXT_PUBLIC_CONVEX_URL: "https://handsome-tortoise-483.convex.cloud",
+  CLERK_JWT_ISSUER_DOMAIN: "https://clerk.getdenominated.com",
+  STRIPE_SECRET_KEY: "sk_live_123",
+  STRIPE_PRO_MONTHLY_PRICE_ID: "price_monthly",
+  STRIPE_PRO_ANNUAL_PRICE_ID: "price_annual",
+  STRIPE_LIFETIME_PRICE_ID: "price_lifetime",
+  STRIPE_WEBHOOK_SECRET: "whsec_123",
+  DENOMINATED_STRIPE_WEBHOOK_SYNC_SECRET: "sync_123",
+  RESEND_API_KEY: "re_123",
+  DENOMINATED_EMAIL_FROM: "Denominated <reports@reports.getdenominated.com>",
+  NEXT_PUBLIC_APP_URL: "https://getdenominated.com",
+};
+
 const paidLaunchDecisionEnv = {
+  STRIPE_BILLING_PORTAL_CONFIGURATION_ID: "bpc_Denominated123",
+  DENOMINATED_PAID_LAUNCH_AT: "2020-01-01T00:00:00Z",
   DENOMINATED_STRIPE_BRANDING_CONFIRMED: "true",
   DENOMINATED_LEGAL_SIGNOFF: "true",
   DENOMINATED_OPERATOR_NAME: "Denominated test operator",
@@ -21,8 +42,17 @@ const paidLaunchDecisionEnv = {
   DENOMINATED_STRIPE_AUTOMATIC_TAX_ENABLED: "false",
   DENOMINATED_SUPPORT_EMAIL: "support@getdenominated.com",
   DENOMINATED_SUPPORT_EMAIL_VERIFIED: "true",
-  NEXT_PUBLIC_SUPPORT_URL: "https://example.test/support",
+  NEXT_PUBLIC_SUPPORT_URL: "https://getdenominated.com/support",
 };
+
+test("paid checkout requires the same verified support page shown on Stripe", () => {
+  const env = { ...productionProviders, ...paidLaunchDecisionEnv };
+  for (const url of ["https://example.test/support", "https://getdenominated.com/other"]) {
+    assert.ok(getMissingPaidLaunchEnvVars({ ...env, NEXT_PUBLIC_SUPPORT_URL: url })
+      .includes("NEXT_PUBLIC_SUPPORT_URL"));
+  }
+  assert.equal(isPaidLaunchReady(env), true);
+});
 
 test("paid launch readiness reports missing provider env vars", () => {
   const checks = getProductionReadinessChecks({});
@@ -36,22 +66,19 @@ test("paid launch readiness reports missing provider env vars", () => {
   assert.equal(isPaidLaunchReady({}), false);
 });
 
+test("email cannot be omitted from paid readiness using the retired deferral flag", () => {
+  for (const flag of [undefined, "false", "true"]) {
+    const env = { DENOMINATED_ENABLE_EMAIL_REPORTS: flag };
+    const check = getProductionReadinessChecks(env).find((item) => item.id === "email");
+    assert.equal(check?.status, "missing");
+    assert.deepEqual(check?.missingEnvVars, ["RESEND_API_KEY", "DENOMINATED_EMAIL_FROM"]);
+    assert.equal(shouldBlockProductionPaidCheckout({ ...env, VERCEL_ENV: "production" }), true);
+  }
+});
+
 test("paid launch readiness passes environment checks when providers are configured", () => {
   const env = {
-    NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY: "pk_live_123",
-    CLERK_SECRET_KEY: "sk_live_123",
-    CONVEX_DEPLOYMENT: "prod:denominated",
-    NEXT_PUBLIC_CONVEX_URL: "https://convex.example.test",
-    CLERK_JWT_ISSUER_DOMAIN: "https://clerk.example.test",
-    STRIPE_SECRET_KEY: "sk_live_123",
-    STRIPE_PRO_MONTHLY_PRICE_ID: "price_monthly",
-    STRIPE_PRO_ANNUAL_PRICE_ID: "price_annual",
-    STRIPE_LIFETIME_PRICE_ID: "price_lifetime",
-    STRIPE_WEBHOOK_SECRET: "whsec_123",
-    DENOMINATED_STRIPE_WEBHOOK_SYNC_SECRET: "sync_123",
-    RESEND_API_KEY: "re_123",
-    DENOMINATED_EMAIL_FROM: "Denominated <reports@example.test>",
-    NEXT_PUBLIC_APP_URL: "https://denominated.app",
+    ...productionProviders,
     ...paidLaunchDecisionEnv,
   };
 
@@ -73,7 +100,7 @@ test("paid production readiness rejects development and test provider values", (
     STRIPE_WEBHOOK_SECRET: "whsec_123",
     DENOMINATED_STRIPE_WEBHOOK_SYNC_SECRET: "sync_123",
     RESEND_API_KEY: "re_123",
-    DENOMINATED_EMAIL_FROM: "Denominated <reports@example.test>",
+    DENOMINATED_EMAIL_FROM: "Denominated <reports@reports.getdenominated.com>",
     NEXT_PUBLIC_APP_URL: "http://localhost:3000",
     ...paidLaunchDecisionEnv,
   };
@@ -92,20 +119,7 @@ test("paid production readiness rejects development and test provider values", (
 
 test("paid production readiness rejects malformed legal and support values", () => {
   const env = {
-    NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY: "pk_live_123",
-    CLERK_SECRET_KEY: "sk_live_123",
-    CONVEX_DEPLOYMENT: "prod:denominated",
-    NEXT_PUBLIC_CONVEX_URL: "https://convex.example.test",
-    CLERK_JWT_ISSUER_DOMAIN: "https://clerk.example.test",
-    STRIPE_SECRET_KEY: "sk_live_123",
-    STRIPE_PRO_MONTHLY_PRICE_ID: "price_monthly",
-    STRIPE_PRO_ANNUAL_PRICE_ID: "price_annual",
-    STRIPE_LIFETIME_PRICE_ID: "price_lifetime",
-    STRIPE_WEBHOOK_SECRET: "whsec_123",
-    DENOMINATED_STRIPE_WEBHOOK_SYNC_SECRET: "sync_123",
-    RESEND_API_KEY: "re_123",
-    DENOMINATED_EMAIL_FROM: "Denominated <reports@example.test>",
-    NEXT_PUBLIC_APP_URL: "https://denominated.example.test",
+    ...productionProviders,
     ...paidLaunchDecisionEnv,
     DENOMINATED_LEGAL_EFFECTIVE_DATE: "2026-02-31",
     DENOMINATED_SUPPORT_EMAIL: "not-an-email",
@@ -123,25 +137,13 @@ test("paid production readiness rejects malformed legal and support values", () 
 
 test("paid launch readiness stays false until business decisions are explicit", () => {
   const env = {
-    NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY: "pk_live_123",
-    CLERK_SECRET_KEY: "sk_live_123",
-    CONVEX_DEPLOYMENT: "prod:denominated",
-    NEXT_PUBLIC_CONVEX_URL: "https://convex.example.test",
-    CLERK_JWT_ISSUER_DOMAIN: "https://clerk.example.test",
-    STRIPE_SECRET_KEY: "sk_live_123",
-    STRIPE_PRO_MONTHLY_PRICE_ID: "price_monthly",
-    STRIPE_PRO_ANNUAL_PRICE_ID: "price_annual",
-    STRIPE_LIFETIME_PRICE_ID: "price_lifetime",
-    STRIPE_WEBHOOK_SECRET: "whsec_123",
-    DENOMINATED_STRIPE_WEBHOOK_SYNC_SECRET: "sync_123",
-    RESEND_API_KEY: "re_123",
-    DENOMINATED_EMAIL_FROM: "Denominated <reports@example.test>",
-    NEXT_PUBLIC_APP_URL: "https://denominated.example.test",
+    ...productionProviders,
   };
 
   assert.equal(isPaidLaunchReady(env), false);
   assert.deepEqual(getMissingPaidLaunchEnvVars(env), [
     "DENOMINATED_STRIPE_BRANDING_CONFIRMED",
+    "STRIPE_BILLING_PORTAL_CONFIGURATION_ID",
     "DENOMINATED_LEGAL_SIGNOFF",
     "DENOMINATED_OPERATOR_NAME",
     "DENOMINATED_LEGAL_EFFECTIVE_DATE",
@@ -152,25 +154,13 @@ test("paid launch readiness stays false until business decisions are explicit", 
     "DENOMINATED_SUPPORT_EMAIL",
     "DENOMINATED_SUPPORT_EMAIL_VERIFIED",
     "NEXT_PUBLIC_SUPPORT_URL",
+    "DENOMINATED_PAID_LAUNCH_AT",
   ]);
 });
 
 test("paid launch readiness requires an explicit Stripe automatic-tax decision", () => {
   const baseEnv = {
-    NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY: "pk_live_123",
-    CLERK_SECRET_KEY: "sk_live_123",
-    CONVEX_DEPLOYMENT: "prod:denominated",
-    NEXT_PUBLIC_CONVEX_URL: "https://convex.example.test",
-    CLERK_JWT_ISSUER_DOMAIN: "https://clerk.example.test",
-    STRIPE_SECRET_KEY: "sk_live_123",
-    STRIPE_PRO_MONTHLY_PRICE_ID: "price_monthly",
-    STRIPE_PRO_ANNUAL_PRICE_ID: "price_annual",
-    STRIPE_LIFETIME_PRICE_ID: "price_lifetime",
-    STRIPE_WEBHOOK_SECRET: "whsec_123",
-    DENOMINATED_STRIPE_WEBHOOK_SYNC_SECRET: "sync_123",
-    RESEND_API_KEY: "re_123",
-    DENOMINATED_EMAIL_FROM: "Denominated <reports@example.test>",
-    NEXT_PUBLIC_APP_URL: "https://denominated.example.test",
+    ...productionProviders,
     ...paidLaunchDecisionEnv,
   };
 
@@ -200,24 +190,58 @@ test("Production checkout fails closed while Preview checkout stays testable", (
   assert.equal(
     shouldBlockProductionPaidCheckout({
       VERCEL_ENV: "production",
-      NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY: "pk_live_123",
-      CLERK_SECRET_KEY: "sk_live_123",
-      CONVEX_DEPLOYMENT: "prod:denominated",
-      NEXT_PUBLIC_CONVEX_URL: "https://convex.example.test",
-      CLERK_JWT_ISSUER_DOMAIN: "https://clerk.example.test",
-      STRIPE_SECRET_KEY: "sk_live_123",
-      STRIPE_PRO_MONTHLY_PRICE_ID: "price_monthly",
-      STRIPE_PRO_ANNUAL_PRICE_ID: "price_annual",
-      STRIPE_LIFETIME_PRICE_ID: "price_lifetime",
-      STRIPE_WEBHOOK_SECRET: "whsec_123",
-      DENOMINATED_STRIPE_WEBHOOK_SYNC_SECRET: "sync_123",
-      RESEND_API_KEY: "re_123",
-      DENOMINATED_EMAIL_FROM: "Denominated <reports@example.test>",
-      NEXT_PUBLIC_APP_URL: "https://denominated.example.test",
+      ...productionProviders,
       ...paidLaunchDecisionEnv,
     }),
     false,
   );
+});
+
+test("production checkout waits for opening and requires the promotion for exactly 168 hours", () => {
+  const start = "2027-03-10T16:00:00Z";
+  const t = Date.parse(start);
+  const end = t + 168 * 3_600_000;
+  const env = {
+    ...productionProviders, ...paidLaunchDecisionEnv,
+    VERCEL_ENV: "production", DENOMINATED_PAID_LAUNCH_AT: start,
+    STRIPE_FOUNDING_PROMOTION_CODE_ID: "promo_Fixture123",
+  };
+  assert.equal(isPaidLaunchReady(env, t - 1), false);
+  assert.equal(isPaidLaunchReady(env, t), true);
+  for (const value of [undefined, "FOUNDING30", "promo_", "coupon_not_promo"]) {
+    const missing = { ...env, STRIPE_FOUNDING_PROMOTION_CODE_ID: value };
+    assert.equal(isPaidLaunchReady(missing, t), false);
+    assert.equal(isPaidLaunchReady(missing, end - 1), false);
+    assert.equal(isPaidLaunchReady(missing, end), true);
+  }
+  assert.equal(isPaidLaunchReady({ ...env, DENOMINATED_PAID_LAUNCH_AT: "2027-02-31T16:00:00Z" }, t), false);
+});
+
+test("production billing requires the approved data target even with a production label", () => {
+  const env = { ...productionProviders, ...paidLaunchDecisionEnv, VERCEL_ENV: "production" };
+  for (const badTarget of [
+    { NEXT_PUBLIC_CONVEX_URL: "https://strong-sandpiper-314.convex.cloud" },
+    { CONVEX_DEPLOYMENT: "prod:other", NEXT_PUBLIC_CONVEX_URL: "https://other.convex.cloud" },
+    { CONVEX_DEPLOYMENT: "dev:handsome-tortoise-483" },
+    { CLERK_JWT_ISSUER_DOMAIN: "https://dev.clerk.accounts.dev" },
+    { NEXT_PUBLIC_APP_URL: "https://preview.example.test" },
+  ]) {
+    assert.equal(shouldBlockProductionPaidCheckout({ ...env, ...badTarget }), true);
+    assert.equal(billingTargetMatches({ ...env, ...badTarget }), false);
+  }
+  for (const badSale of [
+    { STRIPE_BILLING_PORTAL_CONFIGURATION_ID: undefined },
+    { STRIPE_BILLING_PORTAL_CONFIGURATION_ID: "bpc_" },
+    { STRIPE_BILLING_PORTAL_CONFIGURATION_ID: "default" },
+    { DENOMINATED_PAID_LAUNCH_AT: undefined },
+    { DENOMINATED_EMAIL_FROM: "reports@other.example" },
+    { STRIPE_PRO_MONTHLY_PRICE_ID: env.STRIPE_PRO_ANNUAL_PRICE_ID },
+  ]) {
+    assert.equal(shouldBlockProductionPaidCheckout({ ...env, ...badSale }), true);
+    assert.equal(billingTargetMatches({ ...env, ...badSale }), true);
+  }
+  assert.equal(billingTargetMatches({ ...env, DENOMINATED_ENABLE_PAID_CHECKOUT: "false" }), true);
+  assert.equal(billingTargetMatches({ VERCEL_ENV: "preview" }), false);
 });
 
 test("paid preview readiness keeps checkout disabled until verification starts", () => {
@@ -282,7 +306,7 @@ test("paid preview provider setup is separate from manual preview verification",
 test("paid preview readiness summary separates missing providers from manual E2E", () => {
   const summary = getPaidPreviewReadinessSummary({
     VERCEL_ENV: "preview",
-    NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY: "pk_test_123",
+    NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY: previewTarget.NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY,
     CLERK_SECRET_KEY: "sk_test_123",
   });
 
@@ -303,13 +327,8 @@ test("paid preview readiness summary separates missing providers from manual E2E
 
 test("paid preview readiness summary reports provider-ready flag state", () => {
   const summary = getPaidPreviewReadinessSummary({
-    VERCEL_ENV: "preview",
+    ...previewTarget,
     DENOMINATED_ENABLE_PAID_CHECKOUT: "true",
-    NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY: "pk_test_123",
-    CLERK_SECRET_KEY: "sk_test_123",
-    CONVEX_DEPLOYMENT: "dev:denominated",
-    NEXT_PUBLIC_CONVEX_URL: "https://convex.test",
-    CLERK_JWT_ISSUER_DOMAIN: "https://clerk.test",
     STRIPE_SECRET_KEY: "sk_test_123",
     STRIPE_PRO_MONTHLY_PRICE_ID: "price_monthly",
     STRIPE_PRO_ANNUAL_PRICE_ID: "price_annual",
@@ -318,7 +337,6 @@ test("paid preview readiness summary reports provider-ready flag state", () => {
     DENOMINATED_STRIPE_WEBHOOK_SYNC_SECRET: "sync_123",
     RESEND_API_KEY: "re_123",
     DENOMINATED_EMAIL_FROM: "Denominated <onboarding@resend.dev>",
-    NEXT_PUBLIC_APP_URL: "https://preview.denominated.test",
   });
 
   assert.equal(summary.providerSetupReady, true);

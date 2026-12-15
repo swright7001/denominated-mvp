@@ -1,3 +1,6 @@
+import type Stripe from "stripe";
+import { deploymentStage } from "./deployment";
+import { isValidEmail, normalizeEmail } from "./account";
 import type { PlanTier } from "./entitlements";
 import type { SubscriptionStatus } from "./billing";
 
@@ -10,6 +13,7 @@ export type CheckoutPlan = {
   mode: "subscription" | "payment";
   tier: Extract<PlanTier, "pro" | "lifetime">;
   priceEnvVar: string;
+  amountCents: number;
   metadata: Record<string, string>;
 };
 
@@ -29,6 +33,7 @@ export const checkoutPlans: Record<CheckoutPlanId, CheckoutPlan> = {
     mode: "subscription",
     tier: "pro",
     priceEnvVar: "STRIPE_PRO_MONTHLY_PRICE_ID",
+    amountCents: 299,
     metadata: {
       denominated_plan: "pro",
       billing_interval: "month",
@@ -42,6 +47,7 @@ export const checkoutPlans: Record<CheckoutPlanId, CheckoutPlan> = {
     mode: "subscription",
     tier: "pro",
     priceEnvVar: "STRIPE_PRO_ANNUAL_PRICE_ID",
+    amountCents: 2900,
     metadata: {
       denominated_plan: "pro",
       billing_interval: "year",
@@ -55,6 +61,7 @@ export const checkoutPlans: Record<CheckoutPlanId, CheckoutPlan> = {
     mode: "payment",
     tier: "lifetime",
     priceEnvVar: "STRIPE_LIFETIME_PRICE_ID",
+    amountCents: 8900,
     metadata: {
       denominated_plan: "lifetime",
       billing_interval: "one_time",
@@ -62,6 +69,40 @@ export const checkoutPlans: Record<CheckoutPlanId, CheckoutPlan> = {
     },
   },
 };
+
+export const foundingCode = "FOUNDING30";
+export const foundingDiscount = 3000;
+
+export function formatPlanPrice(cents: number) {
+  return "$" + (cents / 100).toFixed(cents % 100 ? 2 : 0);
+}
+
+// The same UTC instant gates Pro and starts the Lifetime discount.
+export function paidLaunchWindow(
+  env: Record<string, string | undefined> = process.env,
+  now = Date.now(),
+) {
+  const start = env.DENOMINATED_PAID_LAUNCH_AT ?? "";
+  const begins = Date.parse(start);
+  const ends = begins + 7 * 24 * 60 * 60 * 1000;
+  const valid = /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ$/.test(start) &&
+    Number.isFinite(begins) && new Date(begins).toISOString() === start.replace("Z", ".000Z");
+  if (!valid || now < begins) return null;
+  return { ends: now < ends ? ends : null };
+}
+
+export function lifetimeOffer(
+  env: Record<string, string | undefined> = process.env,
+  now = Date.now(),
+) {
+  const normal = checkoutPlans.lifetime.amountCents;
+  const window = paidLaunchWindow(env, now);
+  if (!isPaidCheckoutEnabled(env) || !window) {
+    return { amount: normal, available: false, ends: null };
+  }
+  if (!window.ends) return { amount: normal, available: true, ends: null };
+  return { amount: normal - foundingDiscount, available: true, ends: window.ends };
+}
 
 export function parseCheckoutPlanId(value: unknown): CheckoutPlanId | null {
   if (
@@ -77,6 +118,94 @@ export function parseCheckoutPlanId(value: unknown): CheckoutPlanId | null {
 
 export function getCheckoutPlan(id: CheckoutPlanId) {
   return checkoutPlans[id];
+}
+
+// Carry only a plan and the displayed quote through Clerk. The server still
+// calculates the amount independently on every explicit checkout request.
+export function checkoutAuthPath(action: "sign-in" | "sign-up", id: CheckoutPlanId, amount: number) {
+  const target = `/plans?plan=${id}&quote=${amount}#checkout-${id}`;
+  return `/${action}?redirect_url=${encodeURIComponent(target)}`;
+}
+
+export function checkoutSelection(plan: unknown, quote: unknown) {
+  const id = parseCheckoutPlanId(plan);
+  if (!id || typeof quote !== "string") return null;
+  const price = checkoutPlans[id].amountCents;
+  if (quote === String(price)) return { id, amount: price };
+  if (id === "lifetime" && quote === String(price - foundingDiscount)) {
+    return { id, amount: price - foundingDiscount };
+  }
+  return null;
+}
+
+// Other endpoints on this Stripe account interpret client_reference_id as a
+// lead. Keep the binding in Denominated metadata and the server reservation.
+export function checkoutMetadata(
+  plan: CheckoutPlan,
+  accountId: string,
+  reservationId: string,
+  priceId: string,
+  amount: number,
+) {
+  return {
+    ...plan.metadata,
+    denominated_checkout: "v2",
+    convex_account_id: accountId,
+    checkout_plan_id: plan.id,
+    stripe_price_id: priceId,
+    reservation_id: reservationId,
+    expected_amount: String(amount),
+  };
+}
+
+export function matchCheckoutSession(
+  session: Pick<Stripe.Checkout.Session, "metadata" | "client_reference_id" | "mode">,
+  env: Record<string, string | undefined> = process.env,
+) {
+  const meta = session.metadata;
+  const id = parseCheckoutPlanId(meta?.checkout_plan_id);
+  if (!id || !meta?.convex_account_id || !meta.reservation_id) return null;
+  const plan = getCheckoutPlan(id);
+  if (
+    session.mode !== plan.mode || meta.entitlement_tier !== plan.tier ||
+    meta.denominated_plan !== plan.metadata.denominated_plan ||
+    !meta.stripe_price_id || meta.stripe_price_id !== getCheckoutPriceId(plan, env)
+  ) return null;
+  // Legacy sessions must still carry their exact original reference.
+  if (meta.denominated_checkout === undefined) {
+    return session.client_reference_id === meta.convex_account_id ? plan : null;
+  }
+  return meta.denominated_checkout === "v2" && session.client_reference_id == null
+    ? plan : null;
+}
+
+export function verifiedCheckoutEmail(
+  primary: { emailAddress: string; verification: { status: string | null } | null } | null | undefined,
+) {
+  if (primary?.verification?.status !== "verified") return null;
+  const email = normalizeEmail(primary.emailAddress);
+  return isValidEmail(email) ? email : null;
+}
+
+export function matchesCheckoutPrice(
+  plan: CheckoutPlan,
+  price: Stripe.Price,
+  env: Record<string, string | undefined> = process.env,
+) {
+  if (
+    !price.active || price.id !== getCheckoutPriceId(plan, env) ||
+    price.livemode !== (deploymentStage(env) === "production") ||
+    price.currency !== "usd" || price.unit_amount !== plan.amountCents ||
+    price.billing_scheme !== "per_unit" || price.transform_quantity ||
+    price.custom_unit_amount
+  ) return false;
+
+  return plan.mode === "payment"
+    ? price.type === "one_time" && !price.recurring
+    : price.type === "recurring" &&
+        price.recurring?.interval === plan.metadata.billing_interval &&
+        price.recurring.interval_count === 1 &&
+        price.recurring.usage_type === "licensed";
 }
 
 export function getCheckoutCustomer(
@@ -139,6 +268,29 @@ export function getStripeAutomaticTaxConfig(
   return null;
 }
 
+export function getStripeTaxCheckoutConfig(
+  customerId: string | undefined,
+  env: Record<string, string | undefined> = process.env,
+) {
+  const automaticTax = getStripeAutomaticTaxConfig(env);
+
+  if (!automaticTax) {
+    return {};
+  }
+
+  if (!automaticTax.enabled) {
+    return { automatic_tax: automaticTax };
+  }
+
+  return {
+    automatic_tax: automaticTax,
+    billing_address_collection: "required" as const,
+    ...(customerId
+      ? { customer_update: { address: "auto" as const } }
+      : {}),
+  };
+}
+
 export function getCheckoutAccountConflict(
   plan: CheckoutPlan,
   account: CheckoutAccountState | null | undefined,
@@ -150,6 +302,14 @@ export function getCheckoutAccountConflict(
       code: "LIFETIME_ACCESS_EXISTS",
       error:
         "This account already has Lifetime access. No additional checkout is needed.",
+    };
+  }
+
+  if (account.subscriptionStatus &&
+    ["past_due", "incomplete", "unpaid", "paused", "unknown"].includes(account.subscriptionStatus)) {
+    return {
+      code: "SUBSCRIPTION_NEEDS_ATTENTION",
+      error: "Please resolve your existing subscription in billing before starting another checkout.",
     };
   }
 

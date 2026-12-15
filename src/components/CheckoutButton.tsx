@@ -3,83 +3,101 @@
 import Link from "next/link";
 import { useState } from "react";
 import { CreditCard, Loader2 } from "lucide-react";
-import { getCheckoutPlan, type CheckoutPlanId } from "@/lib/checkout";
+import { checkoutAuthPath, formatPlanPrice, getCheckoutPlan, type CheckoutPlanId } from "@/lib/checkout";
 import { trackProductEvent } from "@/lib/product-analytics";
 
 type CheckoutButtonProps = {
   planId: CheckoutPlanId;
+  expectedAmount: number;
+  selectedQuote?: number;
   featured?: boolean;
 };
 
 export function CheckoutButton({
   planId,
+  expectedAmount,
+  selectedQuote,
   featured = false,
 }: CheckoutButtonProps) {
   const plan = getCheckoutPlan(planId);
-  const [status, setStatus] = useState<"idle" | "loading" | "error">("idle");
-  const [message, setMessage] = useState("");
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState<{ code?: string; message: string } | null>(null);
+  const authLink = (action: "sign-in" | "sign-up") => checkoutAuthPath(action, planId, expectedAmount);
+  const cadence = planId === "proMonthly" ? "per month" : planId === "proAnnual" ? "per year" : "once";
 
   async function startCheckout() {
     trackProductEvent({ event: "checkout_started", plan: planId });
-    setStatus("loading");
-    setMessage("");
+    setLoading(true);
+    setError(null);
 
     try {
       const response = await fetch("/api/checkout/stripe", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ planId }),
+        body: JSON.stringify({ planId, expectedAmount }),
       });
       const payload = (await response.json()) as {
         url?: string;
         error?: string;
         code?: string;
-        setupRequired?: boolean;
       };
 
       if (!response.ok || !payload.url) {
-        setStatus("error");
-        setMessage(
-          payload.error ??
-            "Checkout is not ready yet. The free calculator is still available.",
-        );
+        setError({
+          code: payload.code,
+          message: payload.error ?? "Checkout is temporarily unavailable. The calculator is still free.",
+        });
         return;
       }
 
       window.location.href = payload.url;
     } catch {
-      setStatus("error");
-      setMessage("Checkout could not start. Please try again later.");
+      setError({ message: "Checkout could not start. Please try again later." });
     } finally {
-      if (window.location.href) setStatus("idle");
+      setLoading(false);
     }
   }
 
   return (
-    <div>
+    <div id={`checkout-${planId}`} className="scroll-mt-32">
+      {selectedQuote !== undefined && (
+        <p className="mb-2 text-sm leading-6 text-[var(--accent-text)]">
+          {selectedQuote !== expectedAmount ? "The price has changed. Review before continuing." : "Your selection:"}
+          {" "}{plan.shortLabel}, {formatPlanPrice(expectedAmount)} {cadence}.
+        </p>
+      )}
       <button
         type="button"
         className={`inline-flex w-full items-center justify-center gap-2 rounded-md px-4 py-3 text-sm font-semibold ${
           featured ? "copper-button" : "outline-button text-[var(--accent-text)]"
         }`}
-        disabled={status === "loading"}
+        disabled={loading}
         onClick={startCheckout}
       >
-        {status === "loading" ? (
+        {loading ? (
           <Loader2 size={16} />
         ) : (
           <CreditCard size={16} />
         )}
         {plan.label}
       </button>
-      {message ? (
-        <p className="mt-2 text-xs leading-5 text-[var(--text-muted)]">
-          {message}{" "}
-          {message.includes("billing") ? (
+      {error ? (
+        <p role="status" className="mt-2 text-sm leading-6 text-[var(--text-muted)]">
+          {error.code === "ACCOUNT_REQUIRED" ? (
+            <>
+              <Link className="text-[var(--accent-text)] underline" href={authLink("sign-in")}>Sign in</Link>
+              {" or "}
+              <Link className="text-[var(--accent-text)] underline" href={authLink("sign-up")}>create a free account</Link>
+              {" "}to continue with {plan.shortLabel}.
+            </>
+          ) : error.message}{" "}
+          {error.message.includes("billing") ? (
             <Link className="text-[var(--accent-text)]" href="/billing">
               Manage billing
             </Link>
-          ) : message.includes("account") ? (
+          ) : error.code === "REFRESH_PRICE" ? (
+            <button className="text-[var(--accent-text)] underline" type="button" onClick={() => window.location.reload()}>Refresh prices</button>
+          ) : error.code === "ACCOUNT_EMAIL_REQUIRED" ? (
             <Link className="text-[var(--accent-text)]" href="/account">
               Go to account
             </Link>

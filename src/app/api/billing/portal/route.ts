@@ -5,12 +5,14 @@ import { api } from "../../../../../convex/_generated/api";
 import { isValidEmail, normalizeEmail } from "@/lib/account";
 import { isClerkConfigured } from "@/lib/auth";
 import {
+  billingPortalConfiguration,
   billingPortalTestModeEnvVar,
   getMissingBillingPortalAuthEnvVars,
   isBillingPortalLocalTestRequest,
 } from "@/lib/billing";
-import { resolveRequestAppOrigin } from "@/lib/site";
-import { createStripeClient } from "@/lib/stripe";
+import { billingOrigin, deploymentStage } from "@/lib/deployment";
+import { billingTargetMatches } from "@/lib/production-readiness";
+import { createStripeClient, stripeKeyMatchesEnvironment } from "@/lib/stripe";
 import type Stripe from "stripe";
 
 export async function POST(request: Request) {
@@ -22,21 +24,24 @@ export async function POST(request: Request) {
       ? normalizeEmail(payload.accountEmail)
       : "";
 
-  if (!process.env.STRIPE_SECRET_KEY) {
+  const configuration = billingPortalConfiguration();
+  if (!process.env.STRIPE_SECRET_KEY || !stripeKeyMatchesEnvironment() || !billingTargetMatches() ||
+      (!configuration && (deploymentStage() === "production" || process.env.STRIPE_BILLING_PORTAL_CONFIGURATION_ID))) {
     return NextResponse.json(
       {
         code: "STRIPE_NOT_CONFIGURED",
         error:
-          "Stripe billing management is not configured yet. Add STRIPE_SECRET_KEY before opening the portal.",
+          "Billing is temporarily unavailable. Please contact Denominated support for help.",
       },
       { status: 503 },
     );
   }
 
   const stripe = createStripeClient(process.env.STRIPE_SECRET_KEY);
-  const origin = resolveRequestAppOrigin({ requestUrl: request.url });
+  const origin = billingOrigin(request.url);
 
-  if (isBillingPortalLocalTestRequest({ requestUrl: request.url })) {
+  if (deploymentStage() === "local" &&
+      isBillingPortalLocalTestRequest({ requestUrl: request.url })) {
     if (!isValidEmail(accountEmail)) {
       return NextResponse.json(
         {
@@ -130,12 +135,7 @@ export async function POST(request: Request) {
     );
   }
 
-  const session = await stripe.billingPortal.sessions.create({
-    customer: account.stripeCustomerId,
-    return_url: `${origin}/billing`,
-  });
-
-  return NextResponse.json({ url: session.url });
+  return openPortal(stripe, account.stripeCustomerId, origin, configuration);
 }
 
 async function createBillingPortalSessionFromEmail({
@@ -163,11 +163,18 @@ async function createBillingPortalSessionFromEmail({
     );
   }
 
-  const session = await stripe.billingPortal.sessions.create({
-    customer: customer.id,
-    return_url: `${origin}/billing`,
-  });
+  return openPortal(stripe, customer.id, origin, billingPortalConfiguration());
+}
 
+async function openPortal(stripe: Stripe, customer: string, origin: string, configuration?: string) {
+  const session = await stripe.billingPortal.sessions.create({
+    customer, configuration, return_url: `${origin}/billing`,
+  }).catch(() => null);
+  if (!session?.url || (configuration && session.configuration !== configuration)) {
+    return NextResponse.json({
+      error: "Billing could not open. Please contact Denominated support for help.",
+    }, { status: 502 });
+  }
   return NextResponse.json({ url: session.url });
 }
 

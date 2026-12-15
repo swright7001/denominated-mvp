@@ -24,8 +24,8 @@ Create three Stripe Prices under two Stripe Products.
 
 Recurring subscription for the full recurring-use product.
 
-- Monthly price: `$7/month`
-- Annual price: `$59/year`
+- Monthly price: `$2.99/month`
+- Annual price: `$29/year`
 - Stripe billing mode: subscription
 - App tier after active payment: `pro`
 - App tier when canceled at period end but still active: `pro` until
@@ -42,10 +42,13 @@ Recommended Stripe metadata:
 
 ### Product: Denominated Lifetime
 
-One-time purchase for full Pro ownership forever.
+One-time payment for Pro access for the life of the product, with no recurring fee.
 
-- Launch price placeholder: `$99`
-- Standard price placeholder later: `$149-$249`
+- Standard one-time price: `$89`.
+- First 168 hours from paid launch: `FOUNDING30` automatically applies a
+  product-restricted $30 discount ($59 before applicable taxes). Validate the
+  promotion in Stripe before creating the session. Reject a stale browser
+  quote instead of silently charging the higher price.
 - Stripe billing mode: payment
 - App tier after completed payment: `lifetime`
 - App tier after subscription cancellations or failed Pro payments:
@@ -119,11 +122,19 @@ creating a Checkout Session so the Stripe customer can map to a user.
 
 ## Checkout Session Requirements
 
+On the shared Stripe account, leave `client_reference_id` unset: another
+application interprets that field as a lead ID. New sessions use the
+`denominated_checkout=v2` marker, Convex account and reservation IDs, plan,
+price, tier and expected amount in server-generated metadata. Do not duplicate
+email or Clerk IDs in metadata. Only legacy sessions with the matching original
+account reference are accepted without the marker. The server checks the
+reservation and Stripe session before linking a customer. Account-wide event
+delivery still occurs; verify both destinations before allowing live traffic.
+
 Pro monthly and annual:
 
 - `mode: "subscription"`
 - One line item with the selected recurring Price ID
-- Attach authenticated user ID in `client_reference_id`
 - Include user ID and desired tier in `metadata`
 - Success URL should return to `/dashboard?checkout=success`
 - Cancel URL should return to `/plans?checkout=cancelled`
@@ -132,7 +143,6 @@ Lifetime:
 
 - `mode: "payment"`
 - One line item with the Lifetime Price ID
-- Attach authenticated user ID in `client_reference_id`
 - Include user ID and `entitlement_tier=lifetime` in `metadata`
 - Success URL should return to `/dashboard?checkout=success`
 - Cancel URL should return to `/plans?checkout=cancelled`
@@ -144,17 +154,45 @@ Handle Stripe webhooks server-side and verify signatures with
 
 | Event | Behavior |
 | --- | --- |
-| `checkout.session.completed` | Link customer to user; grant Pro or Lifetime based on mode/price metadata |
-| `customer.subscription.created` | Store subscription ID, status, price, and period end |
-| `customer.subscription.updated` | Update status, current period end, cancellation flags, and tier |
-| `customer.subscription.deleted` | Remove Pro entitlement unless user owns Lifetime |
-| `invoice.payment_succeeded` | Keep Pro active and update billing timestamp |
-| `invoice.payment_failed` | Mark subscription payment issue; optionally start grace period |
+| `checkout.session.completed` | Link a paid checkout to its verified account. Ignore unpaid completions. |
+| `checkout.session.async_payment_succeeded` | Apply the same checks after delayed settlement. |
+| `checkout.session.async_payment_failed` | Release only the matching unpaid reservation. |
+| `checkout.session.expired` | Release only the matching expired unpaid reservation. |
+| `customer.subscription.created` | Refresh the linked subscription. Unlinked events cannot authorize a purchase. |
+| `customer.subscription.updated` | Refresh status, current period end, cancellation flags and tier. |
+| `customer.subscription.paused` | Refresh the linked subscription; suspend Pro only when Stripe has actually paused it. |
+| `customer.subscription.resumed` | Refresh the linked subscription; do not grant access based on a resume date or a stale event. |
+| `customer.subscription.deleted` | Refresh status and preserve Lifetime ownership. |
+| `invoice.payment_succeeded` | Refresh the linked subscription, never grant from the invoice alone. |
+| `invoice.payment_failed` | Refresh the linked subscription; keep the free calculator available. |
 
-For Lifetime, `checkout.session.completed` should be enough to grant access,
-but storing the related PaymentIntent and invoice data is useful for support.
-Checkout webhooks should match the Convex account id from Stripe metadata first,
-then fall back to Stripe customer id and email.
+Require [paid status](https://docs.stripe.com/api/checkout/sessions/object)
+and matching mode, configured plan, price and account reference. For Lifetime
+verify one actual line item and a Stripe customer. A failed delayed payment
+does not grant access. Never link accounts by email or by the return URL.
+
+[Stripe event ordering](https://docs.stripe.com/webhooks#event-ordering) is
+not guaranteed. Re-read the current subscription on Pro and invoice events.
+Apply only linked updates, retaining one receipt per processed event ID in
+Convex. Duplicate deliveries do not reapply access. Investigate sync failures
+before replaying the original event. Keep webhook delivery active if new
+checkouts are paused.
+
+## Portal Pause And Lifetime
+
+The [Stripe customer portal](https://docs.stripe.com/customer-management/pause-subscriptions)
+can schedule a pause while the subscription is still active. Keep access until
+the status changes. A scheduled resume is not proof of payment. Consume the
+current subscription status, including on ordinary subscription updates.
+Do not change access from a schedule notification alone.
+
+Do not start or reopen Lifetime checkout while a subscription has a schedule,
+pause or pending update. The owner can review the change in Billing. If it
+appears after checkout opens, keep the paid Lifetime grant. A renewal conflict
+returns 503 for retry. Check the signed receipt, linked customer, subscription,
+schedule and next invoice before the next charge. Resolve the conflict with
+the customer before retrying the original event. Never silently release a
+schedule, force a resume or charge again. Confirm renewal is off in Stripe.
 
 ## Cancellation And Failed Payment Behavior
 
@@ -177,6 +215,16 @@ Failed payment:
 Lifetime:
 
 - Lifetime ownership does not expire.
+- After confirmed payment, stop renewal of the verified owner's existing Pro
+  subscription at period end. No automatic refund, write-off or proration.
+  On failure the webhook returns 503; after checking the customer, subscription,
+  product and receipt, retry the original event. The receipt prevents a second
+  grant and allows renewal reconciliation to continue. Check renewal status
+  before the next invoice. Unresolved subscriptions recover via Billing.
+- Concurrent requests reuse the same account reservation and Stripe idempotency
+  key. A subscription or Lifetime payment pending settlement blocks another
+  plan. If checkout fails, verify the actual Stripe session status and event
+  delivery before releasing anything. Never clear a pending payment by age.
 - Lifetime should override subscription cancellation or failed Pro payment.
 - Refund behavior needs a launch policy before checkout goes live.
 

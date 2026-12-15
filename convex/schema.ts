@@ -56,6 +56,7 @@ export default defineSchema({
     email: v.optional(v.string()),
     planTier: planTierValidator,
     emailPreferences: emailPreferencesValidator,
+    weeklyReportSubscribed: v.optional(v.boolean()),
     stripeCustomerId: v.optional(v.string()),
     stripeSubscriptionId: v.optional(v.string()),
     stripePriceId: v.optional(v.string()),
@@ -69,7 +70,16 @@ export default defineSchema({
   })
     .index("by_ownerTokenIdentifier", ["ownerTokenIdentifier"])
     .index("by_email", ["email"])
+    .index("by_weeklyReportSubscribed", ["weeklyReportSubscribed"])
     .index("by_stripeCustomerId", ["stripeCustomerId"]),
+
+  checkoutReservations: defineTable({
+    accountId: v.id("accounts"),
+    priceId: v.string(),
+    amount: v.number(),
+    expiresAt: v.number(),
+    sessionId: v.optional(v.string()),
+  }).index("by_accountId", ["accountId"]),
 
   billingSnapshots: defineTable({
     convexAccountId: v.optional(v.id("accounts")),
@@ -85,6 +95,7 @@ export default defineSchema({
     billingUpdatedAt: v.string(),
     stripeEventId: v.string(),
     stripeEventType: v.string(),
+    refundedGrantId: v.optional(v.string()),
     lastWebhookAction: v.string(),
     createdAt: v.number(),
     updatedAt: v.number(),

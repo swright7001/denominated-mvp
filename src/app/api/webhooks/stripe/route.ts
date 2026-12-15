@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { deploymentStage } from "@/lib/deployment";
 import { fetchMutation } from "convex/nextjs";
 import Stripe from "stripe";
 import { api } from "../../../../../convex/_generated/api";
@@ -6,10 +7,12 @@ import type { Id } from "../../../../../convex/_generated/dataModel";
 import {
   getMissingBillingPersistenceEnvVars,
   resolveStripeBillingSnapshot,
-  mapStripeEventToBillingResult,
   type StripeBillingSnapshot,
 } from "@/lib/billing";
-import { createStripeClient } from "@/lib/stripe";
+import { createStripeClient, stripeKeyMatchesEnvironment } from "@/lib/stripe";
+import { matchCheckoutSession } from "@/lib/checkout";
+import { billingTargetMatches } from "@/lib/production-readiness";
+import { stopLifetimeRenewal } from "@/lib/stripe-renewal";
 
 type ConvexStripeBillingSnapshot = Omit<
   StripeBillingSnapshot,
@@ -21,7 +24,7 @@ type ConvexStripeBillingSnapshot = Omit<
 export async function POST(request: Request) {
   const missingEnvVars = getMissingBillingPersistenceEnvVars();
 
-  if (missingEnvVars.length > 0) {
+  if (missingEnvVars.length > 0 || !stripeKeyMatchesEnvironment() || !billingTargetMatches()) {
     return NextResponse.json(
       {
         code: "STRIPE_WEBHOOK_NOT_CONFIGURED",
@@ -59,30 +62,54 @@ export async function POST(request: Request) {
     );
   }
 
-  const result = mapStripeEventToBillingResult(event);
-  const snapshot = await resolveStripeBillingSnapshot(event, (id) =>
-    stripe.subscriptions.retrieve(id),
-  );
-  const persistenceResult = snapshot
-    ? await fetchMutation(api.billing.syncFromStripeWebhook, {
-        syncSecret: process.env.DENOMINATED_STRIPE_WEBHOOK_SYNC_SECRET!,
+  if (event.livemode !== (deploymentStage() === "production")) {
+    return NextResponse.json({ error: "Wrong Stripe environment." }, { status: 400 });
+  }
+
+  try {
+    const syncSecret = process.env.DENOMINATED_STRIPE_WEBHOOK_SYNC_SECRET!;
+    const session = event.type.startsWith("checkout.session.")
+      ? event.data.object as Stripe.Checkout.Session : null;
+    const reservationId = session?.metadata?.reservation_id as Id<"checkoutReservations"> | undefined;
+    if (session && reservationId && session.payment_status === "unpaid" &&
+        (event.type === "checkout.session.expired" || event.type === "checkout.session.async_payment_failed") &&
+        matchCheckoutSession(session)) {
+      await fetchMutation(api.billing.releaseUnpaidCheckout, {
+        syncSecret, id: reservationId, sessionId: session.id,
+      });
+    }
+    const snapshot = await resolveStripeBillingSnapshot(event, {
+      subscription: (id) => stripe.subscriptions.retrieve(id),
+      lifetimePrice: async (id) => {
+        const items = await stripe.checkout.sessions.listLineItems(id, { limit: 2 });
+        return items.data.length === 1 && !items.has_more && items.data[0].quantity === 1
+          ? items.data[0].price?.id
+          : undefined;
+      },
+    });
+    const result = snapshot
+      ? await fetchMutation(api.billing.syncFromStripeWebhook, {
+        syncSecret, reservationId, sessionId: session?.id,
+        amount: session ? Number(session.metadata?.expected_amount) : undefined,
         snapshot: toConvexStripeBillingSnapshot(snapshot),
       })
-    : null;
-
-  console.info("stripe_webhook_received", {
-    eventId: event.id,
-    eventType: event.type,
-    action: result.action,
-    planTier: snapshot?.planTier ?? result.planTier,
-    persisted: Boolean(persistenceResult),
-  });
-
-  return NextResponse.json({
-    received: true,
-    result,
-    persisted: Boolean(persistenceResult),
-  });
+      : null;
+    // If Stripe is unavailable, return 503. On retry Convex returns the
+    // outstanding renewal without reapplying the entitlement.
+    if (result?.renewal) {
+      await stopLifetimeRenewal(stripe.subscriptions, result.renewal, event.id);
+    }
+    console.info("stripe_webhook_received", {
+      eventId: event.id,
+      eventType: event.type,
+      action: snapshot?.lastWebhookAction ?? "ignore",
+      persisted: Boolean(result?.accountId),
+    });
+    return NextResponse.json({ received: true, persisted: Boolean(result?.accountId) });
+  } catch {
+    console.error("stripe_webhook_sync_failed", { eventId: event.id, eventType: event.type });
+    return NextResponse.json({ error: "Billing sync failed." }, { status: 503 });
+  }
 }
 
 function toConvexStripeBillingSnapshot(

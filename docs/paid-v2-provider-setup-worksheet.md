@@ -3,13 +3,12 @@
 Use this worksheet before running `DEN-98`. Do not paste real secrets into this
 file or commit provider values.
 
-Current status: Vercel Preview has no environment variables configured for
-`denominated-mvp`, so paid Preview E2E cannot start yet.
+Do not use default Preview values for paid testing. Confirm that the target
+deployment is isolated from the database serving the public site (DEN-136).
 
-## Vercel Preview Values
+## Isolated Preview Values
 
-Add these to the Vercel project Preview environment first. Prefer branch-scoped
-Preview values for `codex/paid-v2-launch` when possible.
+Use only the isolated paid Preview environment for `codex/paid-launch-finalize`.
 
 | Env var | Source | Expected shape | Notes |
 | --- | --- | --- | --- |
@@ -23,28 +22,24 @@ Preview values for `codex/paid-v2-launch` when possible.
 | `STRIPE_PRO_ANNUAL_PRICE_ID` | Stripe test mode Price | `price_...` | Recurring annual Pro price. |
 | `STRIPE_LIFETIME_PRICE_ID` | Stripe test mode Price | `price_...` | One-time Lifetime price. |
 | `STRIPE_WEBHOOK_SECRET` | Stripe webhook endpoint | `whsec_...` | Signing secret for the Preview webhook endpoint. |
+| `STRIPE_BILLING_PORTAL_CONFIGURATION_ID` | Denominated test portal | `bpc_...` | Dedicated, active, non-default configuration in the same sandbox. |
+| `DENOMINATED_STRIPE_AUTOMATIC_TAX_ENABLED` | Sandbox tax verification | `true` | Test location collection on all three plans. |
 | `DENOMINATED_STRIPE_WEBHOOK_SYNC_SECRET` | Generate locally | random secret string | Same exact value must also be set in Convex. |
 | `RESEND_API_KEY` | Resend dashboard | `re_...` | Required before paid/account email flows are launch-ready. |
 | `DENOMINATED_EMAIL_FROM` | Resend verified sender | `Denominated <reports@domain>` | Preview may use `onboarding@resend.dev`; Production may not. |
-| `NEXT_PUBLIC_APP_URL` | Vercel Preview URL or stable branch alias | `https://...vercel.app` | Should point at the Preview URL used for checkout returns. |
+| `NEXT_PUBLIC_APP_URL` | Stable isolated test site | HTTPS URL | Netlify QA: exact primary netlify.app URL. Existing Vercel QA: the approved stable Preview alias only. |
 
-Generate the webhook sync secret locally:
-
-```bash
-openssl rand -hex 32
-```
-
-Then set that same value in both places:
-
-```bash
-vercel env add DENOMINATED_STRIPE_WEBHOOK_SYNC_SECRET preview --scope swright7001-gmailcoms-projects
-npx convex env set DENOMINATED_STRIPE_WEBHOOK_SYNC_SECRET <same-preview-sync-secret>
-```
+For a new isolated backend, generate a random 32-byte Preview webhook sync
+secret and set it through the provider dashboards in Preview and its matching
+test database. For an existing backend, coordinate updates with all clients.
+Use a unique endpoint signing secret per Stripe destination. Keep only one
+fulfillment path active per sandbox/backend when rehearsing checkout.
+Never use default CLI targets, put credentials in commands, or reuse live keys.
 
 ## Clerk Setup
 
 1. Create or choose the Clerk app used for Denominated Preview.
-2. Add the active Vercel Preview URL to allowed redirect/origin settings.
+2. Add the exact test site URL to the development app's allowed origins.
 3. Create the Convex JWT template with audience/application ID `convex`.
 4. Copy the Clerk issuer URL into `CLERK_JWT_ISSUER_DOMAIN`.
 5. Confirm `/sign-up` and `/sign-in` render Clerk instead of the local fallback
@@ -56,7 +51,7 @@ npx convex env set DENOMINATED_STRIPE_WEBHOOK_SYNC_SECRET <same-preview-sync-sec
 2. Confirm `convex/auth.config.ts` trusts the Clerk issuer from
    `CLERK_JWT_ISSUER_DOMAIN`.
 3. Set `DENOMINATED_STRIPE_WEBHOOK_SYNC_SECRET` in Convex with the same value as
-   Vercel Preview.
+   the isolated Preview.
 4. After redeploy, verify signed-in users can save scenarios to Convex account
    storage.
 
@@ -66,8 +61,8 @@ Create test-mode products and prices only.
 
 ### Product: Denominated Pro
 
-- Monthly recurring price: `$7/month`
-- Annual recurring price: `$59/year`
+- Monthly recurring price: `$2.99/month`
+- Annual recurring price: `$29/year`
 
 Recommended price metadata:
 
@@ -79,7 +74,11 @@ Recommended price metadata:
 
 ### Product: Denominated Lifetime
 
-- One-time price: `$99` launch test value
+- One-time price: `$89`, $59 during the test offer
+- Use a once-only $30 USD off coupon restricted to the Lifetime product.
+  Create a FOUNDING30 promotion code, unrestricted by customer, with an
+  expiry exactly 168 hours after the sandbox `DENOMINATED_PAID_LAUNCH_AT`
+  UTC timestamp. Set `STRIPE_FOUNDING_PROMOTION_CODE_ID` to its promo ID.
 
 Recommended price metadata:
 
@@ -100,13 +99,18 @@ https://<paid-preview-url>/api/webhooks/stripe
 Subscribe to:
 
 - `checkout.session.completed`
+- `checkout.session.async_payment_succeeded`
+- `checkout.session.async_payment_failed`
+- `checkout.session.expired`
 - `customer.subscription.created`
 - `customer.subscription.updated`
 - `customer.subscription.deleted`
+- `customer.subscription.paused`
+- `customer.subscription.resumed`
 - `invoice.payment_succeeded`
 - `invoice.payment_failed`
 
-Copy the endpoint signing secret into Vercel Preview as
+Store only this endpoint's signing secret in the isolated test site as
 `STRIPE_WEBHOOK_SECRET`.
 
 ## Checkout Flag Order
@@ -115,10 +119,6 @@ Do not set `DENOMINATED_ENABLE_PAID_CHECKOUT=true` until all provider setup
 above is complete and the paid branch has been redeployed once with provider
 env vars.
 
-Only then set the flag for Preview:
-
-```bash
-vercel env add DENOMINATED_ENABLE_PAID_CHECKOUT preview --scope swright7001-gmailcoms-projects
-```
+Only then enable the flag on the isolated paid Preview. Do not change the default Preview or Production values.
 
 Redeploy Preview again after setting the flag, then run `DEN-98`.

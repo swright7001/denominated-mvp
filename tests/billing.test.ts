@@ -1,5 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { checkoutMetadata, checkoutPlans, matchCheckoutSession } from "../src/lib/checkout";
 import {
   getBillingStatusNotice,
   getMissingBillingPortalAuthEnvVars,
@@ -74,13 +75,19 @@ test("billing env helper requires Stripe secret and webhook secret", () => {
   );
 });
 
-test("billing persistence env helper requires Convex and webhook sync secret", () => {
+const prices = {
+  STRIPE_PRO_MONTHLY_PRICE_ID: "price_test",
+  STRIPE_PRO_ANNUAL_PRICE_ID: "price_year",
+  STRIPE_LIFETIME_PRICE_ID: "price_lifetime",
+};
+
+test("billing persistence requires Convex, the price allowlist and sync secret", () => {
   assert.deepEqual(
     getMissingBillingPersistenceEnvVars({
       STRIPE_SECRET_KEY: "sk_test_123",
       STRIPE_WEBHOOK_SECRET: "whsec_123",
     }),
-    ["NEXT_PUBLIC_CONVEX_URL", "DENOMINATED_STRIPE_WEBHOOK_SYNC_SECRET"],
+    ["NEXT_PUBLIC_CONVEX_URL", "DENOMINATED_STRIPE_WEBHOOK_SYNC_SECRET", ...Object.keys(prices)],
   );
   assert.deepEqual(
     getMissingBillingPersistenceEnvVars({
@@ -88,6 +95,7 @@ test("billing persistence env helper requires Convex and webhook sync secret", (
       STRIPE_WEBHOOK_SECRET: "whsec_123",
       NEXT_PUBLIC_CONVEX_URL: "https://convex.test",
       DENOMINATED_STRIPE_WEBHOOK_SYNC_SECRET: "sync_123",
+      ...prices,
     }),
     [],
   );
@@ -162,7 +170,8 @@ test("Stripe checkout session events map to entitlement actions", () => {
     data: {
       object: {
         customer: "cus_123",
-        subscription: "sub_123",
+        mode: "payment",
+        payment_status: "paid",
         metadata: {
           entitlement_tier: "lifetime",
         },
@@ -185,6 +194,8 @@ test("Stripe checkout session maps to a durable lifetime billing snapshot", () =
         object: {
           customer: "cus_123",
           customer_email: "USER@Example.COM",
+          mode: "payment",
+          payment_status: "paid",
           metadata: {
             entitlement_tier: "lifetime",
             convex_account_id: "account_123",
@@ -210,43 +221,141 @@ test("Stripe checkout session maps to a durable lifetime billing snapshot", () =
   });
 });
 
+function stripeFixture(status = "active", priceId = "price_test", customer = "cus_test") {
+  return {
+    subscription: async (id: string) => {
+      assert.equal(id, "sub_test");
+      return {
+        id, customer, status, cancel_at_period_end: false,
+        items: { data: [{ price: { id: priceId }, quantity: 1, current_period_end: 1791000000 }] },
+      } as never;
+    },
+    lifetimePrice: async (id: string) => {
+      assert.equal(id, "cs_once");
+      return priceId;
+    },
+  };
+}
+
+test("shared Stripe metadata is scoped to the plan and does not duplicate identity fields", () => {
+  for (const plan of Object.values(checkoutPlans)) {
+    const priceId = prices[plan.priceEnvVar as keyof typeof prices];
+    const metadata = checkoutMetadata(plan, "owner", "reservation", priceId, plan.amountCents);
+    const session = { mode: plan.mode, metadata, client_reference_id: null };
+    assert.equal(matchCheckoutSession(session, prices), plan);
+    for (const key of ["account_email", "clerk_user_id", "leadId"]) {
+      assert.equal(key in metadata, false);
+    }
+    assert.equal(matchCheckoutSession({ ...session, client_reference_id: "owner" }, prices), null);
+    const invalid: Record<string, string>[] = [
+      { denominated_checkout: "unknown" }, { denominated_plan: "other" },
+      { stripe_price_id: "foreign" }, { reservation_id: "" }, { convex_account_id: "" },
+    ];
+    for (const change of invalid) {
+      assert.equal(matchCheckoutSession({ ...session, metadata: { ...metadata, ...change } }, prices), null);
+    }
+  }
+});
+
 test("late checkout uses current subscription state and retains the owner's account", async () => {
   const event = {
     type: "checkout.session.completed",
     id: "evt_checkout",
     data: { object: {
-      subscription: "sub_test",
-      customer: "cus_test",
-      metadata: { entitlement_tier: "pro", convex_account_id: "owner" },
+      mode: "subscription", payment_status: "paid", client_reference_id: "owner",
+      currency: "usd", amount_subtotal: 299, total_details: { amount_discount: 0 },
+      subscription: "sub_test", customer: "cus_test",
+      metadata: {
+        denominated_plan: "pro", entitlement_tier: "pro", convex_account_id: "owner",
+        checkout_plan_id: "proMonthly", stripe_price_id: "price_test",
+        reservation_id: "r1", expected_amount: "299",
+      },
     } },
   } as never;
   for (const status of ["active", "canceled", "past_due"]) {
-    const snapshot = await resolveStripeBillingSnapshot(event, async (id) => {
-      assert.equal(id, "sub_test");
-      return {
-        id, customer: "cus_test", status, cancel_at_period_end: false,
-        items: { data: [{ price: { id: "price_test" }, current_period_end: 1791000000 }] },
-      } as never;
-    });
+    const snapshot = await resolveStripeBillingSnapshot(event, stripeFixture(status), prices);
     assert.equal(snapshot?.convexAccountId, "owner");
     assert.equal(snapshot?.subscriptionStatus, status);
     assert.equal(snapshot?.currentPeriodEnd, "2026-10-03T04:00:00.000Z");
     assert.equal(snapshot?.planTier, status === "active" ? "pro" : "freeAccount");
   }
-  await assert.rejects(resolveStripeBillingSnapshot(event, async (id) =>
-    ({ id, customer: "cus_other" }) as never), /does not match/);
-  await assert.rejects(resolveStripeBillingSnapshot(event, async () => {
-    throw new Error("retryable error");
-  }), /retryable error/);
+  await assert.rejects(resolveStripeBillingSnapshot(event, stripeFixture("active", "price_test", "other"), prices), /does not match/);
+  await assert.rejects(resolveStripeBillingSnapshot(event, {
+    ...stripeFixture(),
+    subscription: async () => { throw new Error("retryable error"); },
+  }, prices), /retryable error/);
+  assert.equal(await resolveStripeBillingSnapshot(event, stripeFixture("active", "price_year"), prices), null);
 });
 
-test("Lifetime keeps the checkout customer without a subscription lookup", async () => {
-  const snapshot = await resolveStripeBillingSnapshot({
-    type: "checkout.session.completed",
-    data: { object: { customer: "cus_once", metadata: { entitlement_tier: "lifetime" } } },
-  } as never, async () => assert.fail("not a subscription"));
-  assert.equal(snapshot?.stripeCustomerId, "cus_once");
-  assert.equal(snapshot?.planTier, "lifetime");
+test("only a paid matching Lifetime checkout or delayed success grants access", async () => {
+  const event = (type: string, overrides = {}) => ({
+    type,
+    data: { object: {
+      id: "cs_once", customer: "cus_once", mode: "payment", payment_status: "paid",
+      currency: "usd", amount_subtotal: 8900, total_details: { amount_discount: 3000 },
+      client_reference_id: null,
+      metadata: checkoutMetadata(checkoutPlans.lifetime, "owner", "r2", "price_lifetime", 5900),
+      ...overrides,
+    } },
+  } as never);
+  const stripe = stripeFixture("active", "price_lifetime");
+  for (const type of ["checkout.session.completed", "checkout.session.async_payment_succeeded"]) {
+    const snapshot = await resolveStripeBillingSnapshot(event(type), stripe, prices);
+    assert.equal(snapshot?.stripeCustomerId, "cus_once");
+    assert.equal(snapshot?.planTier, "lifetime");
+    for (const change of [
+      { payment_status: "unpaid" }, { payment_status: "no_payment_required" },
+      { mode: "subscription" }, { client_reference_id: "other" }, { metadata: {} },
+    ]) {
+      assert.equal(await resolveStripeBillingSnapshot(event(type, change), stripe, prices), null);
+    }
+    await assert.rejects(resolveStripeBillingSnapshot(event(type), stripeFixture(), prices), /line item mismatch/);
+    await assert.rejects(resolveStripeBillingSnapshot(event(type, {
+      total_details: { amount_discount: 0 },
+    }), stripe, prices), /amount mismatch/);
+    assert.equal(await resolveStripeBillingSnapshot(event(type), stripe, {}), null);
+  }
+  assert.equal(await resolveStripeBillingSnapshot(event("checkout.session.async_payment_failed"), stripe, prices), null);
+});
+
+test("late invoices cannot reactivate canceled plans or grant access for other products", async () => {
+  const event = (subscription?: string) => ({
+    type: "invoice.payment_succeeded",
+    data: { object: { customer: "cus_test", parent: { subscription_details: { subscription } } } },
+  } as never);
+  assert.equal(await resolveStripeBillingSnapshot(event(), stripeFixture(), prices), null);
+  assert.equal(await resolveStripeBillingSnapshot(event("sub_test"), stripeFixture("active", "price_other"), prices), null);
+  const snapshot = await resolveStripeBillingSnapshot(event("sub_test"), stripeFixture("canceled"), prices);
+  assert.equal(snapshot?.planTier, "freeAccount");
+  assert.equal(snapshot?.subscriptionStatus, "canceled");
+});
+
+test("portal pauses and resumes use the current linked subscription, not the event order", async () => {
+  const event = (type: string, status: string) => ({
+    type, id: "evt_portal",
+    data: { object: {
+      id: "sub_test", customer: "cus_test", status,
+      items: { data: [{ price: { id: "price_test" }, quantity: 1 }] },
+    } },
+  } as never);
+  for (const [type, reported, current] of [
+    ["customer.subscription.paused", "paused", "paused"],
+    ["customer.subscription.resumed", "active", "active"],
+    ["customer.subscription.paused", "paused", "active"],
+    ["customer.subscription.resumed", "active", "paused"],
+    ["customer.subscription.resumed", "active", "canceled"],
+    ["customer.subscription.updated", "active", "paused"],
+  ]) {
+    const snapshot = await resolveStripeBillingSnapshot(event(type, reported), stripeFixture(current), prices);
+    assert.equal(snapshot?.lastWebhookAction, "sync-subscription");
+    assert.equal(snapshot?.subscriptionStatus, current);
+    assert.equal(snapshot?.planTier, current === "active" ? "pro" : "freeAccount");
+    assert.equal(resolveBillingPlanTier({ ...snapshot, lifetimePurchasedAt: "2026-12-10" }), "lifetime");
+    assert.equal(await resolveStripeBillingSnapshot(event(type, reported),
+      stripeFixture(current, "price_other"), prices), null);
+  }
+  const scheduled = event("subscription_schedule.created", "active");
+  assert.equal(await resolveStripeBillingSnapshot(scheduled, stripeFixture(), prices), null);
 });
 
 test("Stripe subscription updates map status and period fields", () => {
@@ -284,6 +393,26 @@ test("Stripe subscription updates map status and period fields", () => {
   assert.equal(snapshot?.subscriptionStatus, "active");
   assert.equal(snapshot?.currentPeriodEnd, "2026-10-03T04:00:00.000Z");
   assert.equal(snapshot?.cancelAtPeriodEnd, true);
+});
+
+test("portal cancellation by timestamp preserves Pro and clears on reactivation", async () => {
+  const end = 1828630746;
+  const event = {
+    type: "customer.subscription.updated",
+    data: { object: {
+      id: "sub_test", customer: "cus_test", status: "active",
+      cancel_at: end, cancel_at_period_end: false,
+      items: { data: [{ price: { id: "price_test" }, quantity: 1, current_period_end: end }] },
+    } },
+  };
+  for (const cancel_at of [end, null, end + 86400]) {
+    const snapshot = await resolveStripeBillingSnapshot(event as never, {
+      ...stripeFixture(),
+      subscription: async () => ({ ...event.data.object, cancel_at }) as never,
+    }, prices);
+    assert.equal(snapshot?.planTier, "pro");
+    assert.equal(snapshot?.cancelAtPeriodEnd, cancel_at === end);
+  }
 });
 
 test("failed invoice maps to a past-due Free Account snapshot", () => {

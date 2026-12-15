@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { connection } from "next/server";
 import {
   Check,
   ChevronDown,
@@ -11,7 +12,12 @@ import {
 import { CheckoutButton } from "@/components/CheckoutButton";
 import { Layout } from "@/components/Layout";
 import { DISCLAIMER } from "@/components/Footer";
-import type { CheckoutPlanId } from "@/lib/checkout";
+import {
+  checkoutPlans, checkoutSelection, formatPlanPrice, foundingCode, foundingDiscount,
+  isPaidCheckoutEnabled, lifetimeOffer, type CheckoutPlanId,
+} from "@/lib/checkout";
+import { billingTargetMatches, shouldBlockProductionPaidCheckout } from "@/lib/production-readiness";
+import { planEntitlements } from "@/lib/entitlements";
 import { absoluteUrl } from "@/lib/site";
 
 export const metadata: Metadata = {
@@ -50,7 +56,7 @@ const tiers = [
     cadence: "with email signup",
     icon: Sparkles,
     summary: "Save your first scenario and see how it changes.",
-    body: "A light account gives you one saved scenario, a basic watchlist view, and opt-in educational updates.",
+    body: "Save one goal, keep your assumptions handy, and compare its BTC cost with the day you saved it.",
     cta: "Save a Scenario",
     href: "/calculator",
     featured: false,
@@ -59,12 +65,12 @@ const tiers = [
   {
     name: "Pro",
     eyebrow: "Recurring tracking",
-    price: "$7/mo",
-    cadence: "or $59/year",
+    price: formatPlanPrice(checkoutPlans.proMonthly.amountCents) + "/mo",
+    cadence: "or " + formatPlanPrice(checkoutPlans.proAnnual.amountCents) + "/year",
     icon: Clock,
     summary:
       "Track real-life costs over time with a personal purchasing-power dashboard.",
-    body: "Unlimited saved scenarios, full watchlist, daily snapshots, weekly reports, email reports, and historical comparison.",
+    body: "Save unlimited scenarios, compare today with your saved costs, and get daily snapshots and optional weekly email reports.",
     cta: "Preview Pro Tools",
     href: "/dashboard",
     featured: true,
@@ -73,11 +79,11 @@ const tiers = [
   {
     name: "Lifetime",
     eyebrow: "Founder option",
-    price: "$99",
-    cadence: "one-time access",
+    price: formatPlanPrice(checkoutPlans.lifetime.amountCents),
+    cadence: "one-time payment",
     icon: Infinity,
-    summary: "Full Pro ownership forever.",
-    body: "Everything in Pro, plus lifetime access to future premium tools unless a later launch explicitly excludes them.",
+    summary: planEntitlements.lifetime.positioning,
+    body: "All Pro features for as long as Denominated offers the product, with no monthly or annual renewal.",
     cta: "View Lifetime Fit",
     href: "#matrix",
     featured: false,
@@ -157,16 +163,16 @@ const features = [
     lifetime: "All scenarios",
   },
   {
-    feature: "Historical comparison",
+    feature: "Compare with the day you saved",
     free: "Not included",
-    account: "Not included",
+    account: "1 scenario",
     pro: "Included",
     lifetime: "Included",
   },
   {
     feature: "Email reports",
     free: "Not included",
-    account: "Education only",
+    account: "Not included",
     pro: "Included",
     lifetime: "Included",
   },
@@ -174,26 +180,32 @@ const features = [
     feature: "Private share links and PDF exports",
     free: "Not included",
     account: "Not included",
-    pro: "Included",
-    lifetime: "Included",
+    pro: "Planned",
+    lifetime: "Planned",
   },
   {
     feature: "Custom categories and assumption presets",
     free: "Not included",
     account: "Not included",
-    pro: "Included",
-    lifetime: "Included",
-  },
-  {
-    feature: "Early access to future premium tools",
-    free: "Not included",
-    account: "Not included",
-    pro: "Not default",
-    lifetime: "Included",
+    pro: "Planned",
+    lifetime: "Planned",
   },
 ];
 
-export default function PlansPage() {
+export default async function PlansPage({ searchParams }: {
+  searchParams: Promise<Record<string, string | string[] | undefined>>;
+}) {
+  await connection();
+  const { plan, quote } = await searchParams;
+  const selection = checkoutSelection(plan, quote);
+  const offer = lifetimeOffer();
+  const enabled = isPaidCheckoutEnabled() && billingTargetMatches() && !shouldBlockProductionPaidCheckout();
+  const offerEnd = enabled && offer.ends && process.env.STRIPE_FOUNDING_PROMOTION_CODE_ID
+    ? new Date(offer.ends).toLocaleString("en-US", {
+        timeZone: "America/New_York", month: "short", day: "numeric", year: "numeric",
+        hour: "numeric", minute: "2-digit", timeZoneName: "short",
+      })
+    : null;
   return (
     <Layout>
       <section className="container py-12 md:py-16">
@@ -211,6 +223,9 @@ export default function PlansPage() {
         <div className="mt-10 grid gap-5 sm:grid-cols-2 xl:grid-cols-4">
           {tiers.map((tier) => {
             const Icon = tier.icon;
+            const lifetime = tier.checkoutPlanIds[0] === "lifetime";
+            const promo = lifetime && offerEnd;
+            const canBuy = enabled && (!lifetime || (offer.available && (!offer.ends || promo)));
 
             return (
               <article
@@ -234,11 +249,17 @@ export default function PlansPage() {
 
                   <div className="mt-6">
                     <p className="metric text-4xl text-[var(--text-primary)]">
-                      {tier.price}
+                      {promo ? formatPlanPrice(offer.amount) : tier.price}
                     </p>
                     <p className="mt-2 text-sm text-[var(--accent-text)]">
-                      {tier.cadence}
+                      {promo ? <>One time, normally <s>{tier.price}</s></> : tier.cadence}
                     </p>
+                    {promo && (
+                      <p className="mt-3 text-sm leading-6 text-[var(--text-secondary)]">
+                        <strong>{foundingCode}</strong> saves {formatPlanPrice(foundingDiscount)} automatically.
+                        {" "}Start checkout before {offerEnd}.
+                      </p>
+                    )}
                   </div>
 
                   <p className="mt-6 text-lg leading-7 text-[var(--text-primary)]">
@@ -249,11 +270,13 @@ export default function PlansPage() {
                   </p>
 
                   <div className="mt-auto space-y-3 pt-6">
-                    {tier.checkoutPlanIds.length > 0 ? (
+                    {canBuy && tier.checkoutPlanIds.length > 0 ? (
                       tier.checkoutPlanIds.map((planId) => (
                         <CheckoutButton
                           key={planId}
                           planId={planId}
+                          selectedQuote={selection?.id === planId ? selection.amount : undefined}
+                          expectedAmount={lifetime ? offer.amount : checkoutPlans[planId].amountCents}
                           featured={tier.featured}
                         />
                       ))
@@ -269,7 +292,7 @@ export default function PlansPage() {
                         {tier.cta}
                       </Link>
                     )}
-                    {tier.checkoutPlanIds.length > 0 ? (
+                    {canBuy && tier.checkoutPlanIds.length > 0 ? (
                       <Link
                         className="block rounded-md border border-[var(--accent-line)] px-4 py-3 text-center text-sm text-[var(--text-secondary)]"
                         href={tier.href}
@@ -397,7 +420,7 @@ export default function PlansPage() {
                 Refunds
               </Link>
               <Link className="text-[var(--accent-text)]" href="/billing">
-                Billing readiness
+                Manage billing
               </Link>
             </div>
           </section>

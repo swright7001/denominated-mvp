@@ -1,5 +1,9 @@
+import { checkoutPlans, paidLaunchWindow } from "./checkout";
+import { billingPortalConfiguration } from "./billing";
+import { previewTargetErrors } from "./convex";
+import { deploymentStage, isNetlifyPreview } from "./deployment";
+import { absoluteUrl, siteConfig } from "./site";
 import { getSupportContact } from "./support";
-import { isValidEmailFrom } from "./weekly-report-email";
 
 export type ReadinessStatus = "ready" | "missing" | "manual";
 
@@ -12,6 +16,10 @@ export type ReadinessCheck = {
 };
 
 type Env = Record<string, string | undefined>;
+
+// DEN-142: the dev-typed database also holds real accounts. A changed
+// environment label alone must never make it a live billing destination.
+const approvedBillingDeployment = "handsome-tortoise-483";
 
 export type PaidPreviewReadinessSummary = {
   environment: string;
@@ -109,7 +117,7 @@ const requiredPaidLaunchDecisionGroups = [
   {
     id: "stripe-branding",
     label: "Stripe customer-facing branding confirmed",
-    envVars: ["DENOMINATED_STRIPE_BRANDING_CONFIRMED"],
+    envVars: ["DENOMINATED_STRIPE_BRANDING_CONFIRMED", "STRIPE_BILLING_PORTAL_CONFIGURATION_ID"],
     details:
       "Checkout and Billing Portal must show Denominated branding and an accurate customer support path.",
   },
@@ -152,7 +160,7 @@ const requiredPaidLaunchDecisionGroups = [
 const paidPreviewVerificationChecks = [
   {
     id: "preview-deployment",
-    label: "Paid branch deployed to Vercel Preview",
+    label: "Paid branch deployed to the intended Preview host",
     details:
       "The paid launch branch must be tested from a Preview deployment before it is merged or promoted.",
   },
@@ -204,7 +212,21 @@ function getProviderEnvChecks(
   env: Env,
   mode: "preview" | "production" = "preview",
 ): ReadinessCheck[] {
+  const targetErrors = mode === "preview" ? previewTargetErrors(env) : [];
   return requiredLaunchEnvGroups.map((group) => {
+    if (mode === "preview" && group.id === "email" && isNetlifyPreview(env)) {
+      const invalid = group.envVars.filter(key => env[key]);
+      if (env.DENOMINATED_ENABLE_RECURRING_EMAIL !== "false") {
+        invalid.push("DENOMINATED_ENABLE_RECURRING_EMAIL");
+      }
+      return {
+        id: "email-isolation",
+        label: "QA requires recurring email off and no sender or Resend key",
+        status: invalid.length === 0 ? "ready" : "missing",
+        details: "Set DENOMINATED_ENABLE_RECURRING_EMAIL=false and remove the sender and Resend key. This does not verify delivery.",
+        missingEnvVars: invalid,
+      };
+    }
     const missingEnvVars = group.envVars.filter((key) => {
       const value = env[key]?.trim();
 
@@ -213,10 +235,10 @@ function getProviderEnvChecks(
       }
 
       if (mode === "preview") {
-        return false;
+        return targetErrors.includes(key) || (key === "STRIPE_SECRET_KEY" && !value.startsWith("sk_test_"));
       }
 
-      return !isValidProductionProviderValue(key, value);
+      return value !== env[key] || !isValidProductionProviderValue(key, value, env);
     });
 
     return {
@@ -233,50 +255,43 @@ function isAffirmative(value: string | undefined) {
   return value?.trim().toLowerCase() === "true";
 }
 
-function isValidProductionProviderValue(key: string, value: string) {
+function isValidProductionProviderValue(key: string, value: string, env: Env) {
   switch (key) {
     case "NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY":
       return value.startsWith("pk_live_");
     case "CLERK_SECRET_KEY":
       return value.startsWith("sk_live_");
     case "CONVEX_DEPLOYMENT":
-      return value.startsWith("prod:");
+      return value === "prod:" + approvedBillingDeployment;
     case "NEXT_PUBLIC_CONVEX_URL":
+      return value === "https://" + approvedBillingDeployment + ".convex.cloud";
     case "CLERK_JWT_ISSUER_DOMAIN":
+      return value === "https://clerk.getdenominated.com";
     case "NEXT_PUBLIC_APP_URL":
-      return isPublicHttpsUrl(value);
+      return value.replace(/\/$/, "") === siteConfig.url;
     case "STRIPE_SECRET_KEY":
       return value.startsWith("sk_live_");
     case "STRIPE_PRO_MONTHLY_PRICE_ID":
     case "STRIPE_PRO_ANNUAL_PRICE_ID":
     case "STRIPE_LIFETIME_PRICE_ID":
-      return value.startsWith("price_");
+      return value.startsWith("price_") && Object.values(checkoutPlans)
+        .every(({ priceEnvVar }) => priceEnvVar === key || env[priceEnvVar]?.trim() !== value);
     case "STRIPE_WEBHOOK_SECRET":
       return value.startsWith("whsec_");
     case "RESEND_API_KEY":
       return value.startsWith("re_");
     case "DENOMINATED_EMAIL_FROM":
-      return (
-        isValidEmailFrom(value) &&
-        !/@resend\.dev>?$/i.test(value)
-      );
+      return value === "Denominated <reports@reports.getdenominated.com>";
     default:
       return true;
   }
 }
 
-function isPublicHttpsUrl(value: string) {
-  try {
-    const url = new URL(value);
-    return (
-      url.protocol === "https:" &&
-      Boolean(url.hostname) &&
-      url.hostname !== "localhost" &&
-      url.hostname !== "127.0.0.1"
-    );
-  } catch {
-    return false;
-  }
+// Keep fulfillment and customer self-service working when purchases are paused.
+export function billingTargetMatches(env: Env = process.env) {
+  if (deploymentStage(env) !== "production") return !previewTargetErrors(env).length;
+  return ["CONVEX_DEPLOYMENT", "NEXT_PUBLIC_CONVEX_URL", "CLERK_JWT_ISSUER_DOMAIN", "NEXT_PUBLIC_APP_URL"]
+    .every((key) => isValidProductionProviderValue(key, env[key] ?? "", env));
 }
 
 function isIsoDate(value: string | undefined) {
@@ -310,6 +325,10 @@ function getPaidLaunchDecisionChecks(env: Env): ReadinessCheck[] {
         return !isAffirmative(env[key]);
       }
 
+      if (key === "STRIPE_BILLING_PORTAL_CONFIGURATION_ID") {
+        return !billingPortalConfiguration(env);
+      }
+
       if (key === "DENOMINATED_STRIPE_AUTOMATIC_TAX_ENABLED") {
         const value = env[key]?.trim().toLowerCase();
         return value !== "true" && value !== "false";
@@ -335,7 +354,7 @@ function getPaidLaunchDecisionChecks(env: Env): ReadinessCheck[] {
         key === "DENOMINATED_SUPPORT_EMAIL_VERIFIED" ||
         key === "NEXT_PUBLIC_SUPPORT_URL"
       ) {
-        return !getSupportContact(env);
+        return getSupportContact(env)?.url !== absoluteUrl("/support");
       }
 
       return !env[key]?.trim();
@@ -351,7 +370,23 @@ function getPaidLaunchDecisionChecks(env: Env): ReadinessCheck[] {
   });
 }
 
-export function getProductionReadinessChecks(env: Env = process.env) {
+function launchWindowCheck(env: Env, now: number): ReadinessCheck {
+  const window = paidLaunchWindow(env, now);
+  const missingEnvVars: string[] = [];
+  if (!window) missingEnvVars.push("DENOMINATED_PAID_LAUNCH_AT");
+  if (window?.ends && !/^promo_[a-zA-Z0-9]+$/.test(env.STRIPE_FOUNDING_PROMOTION_CODE_ID ?? "")) {
+    missingEnvVars.push("STRIPE_FOUNDING_PROMOTION_CODE_ID");
+  }
+  return {
+    id: "paid-opening",
+    label: "Paid launch window",
+    details: "All plans wait for the scheduled opening. Lifetime requires FOUNDING30 during launch week.",
+    status: missingEnvVars.length ? "missing" : "ready",
+    missingEnvVars,
+  };
+}
+
+export function getProductionReadinessChecks(env: Env = process.env, now = Date.now()) {
   const manualChecks: ReadinessCheck[] = manualLaunchChecks.map((check) => ({
     ...check,
     status: "manual",
@@ -360,18 +395,19 @@ export function getProductionReadinessChecks(env: Env = process.env) {
   return [
     ...getProviderEnvChecks(env, "production"),
     ...getPaidLaunchDecisionChecks(env),
+    launchWindowCheck(env, now),
     ...manualChecks,
   ];
 }
 
-export function isPaidLaunchReady(env: Env = process.env) {
-  return getProductionReadinessChecks(env).every(
+export function isPaidLaunchReady(env: Env = process.env, now = Date.now()) {
+  return getProductionReadinessChecks(env, now).every(
     (check) => check.status !== "missing",
   );
 }
 
 export function shouldBlockProductionPaidCheckout(env: Env = process.env) {
-  return env.VERCEL_ENV === "production" && !isPaidLaunchReady(env);
+  return deploymentStage(env) === "production" && !isPaidLaunchReady(env);
 }
 
 export function getMissingPaidLaunchEnvVars(env: Env = process.env) {
@@ -420,7 +456,7 @@ export function getPaidPreviewReadinessSummary(
     env.DENOMINATED_ENABLE_PAID_CHECKOUT?.toLowerCase() === "true";
 
   return {
-    environment: env.VERCEL_ENV ?? "local",
+    environment: deploymentStage(env),
     providerSetupReady: isPaidPreviewProviderSetupReady(env),
     checkoutFlagEnabled,
     readyProviderGroups: checks
