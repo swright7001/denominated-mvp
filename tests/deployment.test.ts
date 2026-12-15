@@ -3,7 +3,11 @@ import assert from "node:assert/strict";
 import { previewTarget } from "./fixtures/preview";
 import { isClerkConfigured } from "../src/lib/auth";
 import { billingOrigin, deploymentStage } from "../src/lib/deployment";
-import { billingTargetMatches, shouldBlockProductionPaidCheckout } from "../src/lib/production-readiness";
+import {
+  billingTargetMatches, getPaidPreviewReadinessSummary, getProductionReadinessChecks,
+  shouldBlockProductionPaidCheckout,
+} from "../src/lib/production-readiness";
+import { getWeeklyReportEmailEnv } from "../src/lib/weekly-report-email";
 import { stripeKeyMatchesEnvironment } from "../src/lib/stripe";
 import { GET } from "../src/app/api/readiness/paid-preview/route";
 
@@ -33,6 +37,36 @@ test("a published Netlify QA site is still isolated test mode at build and runti
       assert.equal(billingTargetMatches({ ...env, ...invalid }), false);
     }
   }
+});
+
+test("Netlify QA requires mail isolation instead of claiming delivery is ready", () => {
+  const qa = {
+    ...previewTarget, VERCEL_ENV: undefined, ...netlify, NEXT_PUBLIC_APP_URL: netlify.URL,
+    STRIPE_SECRET_KEY: "sk_test_example", STRIPE_PRO_MONTHLY_PRICE_ID: "price_m",
+    STRIPE_PRO_ANNUAL_PRICE_ID: "price_y", STRIPE_LIFETIME_PRICE_ID: "price_l",
+    STRIPE_WEBHOOK_SECRET: "whsec_example", DENOMINATED_STRIPE_WEBHOOK_SYNC_SECRET: "sync",
+    DENOMINATED_ENABLE_RECURRING_EMAIL: "false",
+  };
+  const summary = getPaidPreviewReadinessSummary(qa);
+  assert.equal(summary.providerSetupReady, true);
+  assert.ok(summary.readyProviderGroups.includes("email-isolation"));
+  assert.ok(!summary.readyProviderGroups.includes("email"));
+  const mail = {
+    RESEND_API_KEY: "re_example",
+    DENOMINATED_EMAIL_FROM: "Denominated <reports@reports.getdenominated.com>",
+  };
+  for (const invalid of [
+    { DENOMINATED_ENABLE_RECURRING_EMAIL: undefined },
+    { DENOMINATED_ENABLE_RECURRING_EMAIL: "true" },
+    { RESEND_API_KEY: mail.RESEND_API_KEY },
+    { DENOMINATED_EMAIL_FROM: mail.DENOMINATED_EMAIL_FROM },
+  ]) {
+    assert.equal(getPaidPreviewReadinessSummary({ ...qa, ...invalid }).providerSetupReady, false);
+  }
+  assert.equal(getWeeklyReportEmailEnv({ ...qa, ...mail }), null);
+  const production = { ...live, NEXT_PUBLIC_APP_URL: live.URL, DENOMINATED_ENABLE_RECURRING_EMAIL: "false" };
+  assert.equal(getProductionReadinessChecks(production).find(c => c.id === "email")?.status, "missing");
+  assert.ok(getWeeklyReportEmailEnv({ ...production, ...mail }));
 });
 
 test("Netlify drafts and misconfigured targets cannot inherit live Stripe access", () => {

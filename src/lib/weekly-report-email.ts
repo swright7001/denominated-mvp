@@ -1,5 +1,5 @@
 import type { BTCPriceResult } from "./btc-price";
-import { deploymentStage } from "./deployment";
+import { deploymentStage, isNetlifyPreview } from "./deployment";
 import { calculateScenario, formatBTC } from "./calculations";
 import {
   formatCurrency,
@@ -29,6 +29,8 @@ export type WeeklyReportEmailInput = {
 };
 
 export function getWeeklyReportEmailEnv(env: Env = process.env) {
+  // The isolated billing sandbox must never deliver to real recipients.
+  if (isNetlifyPreview(env)) return null;
   const apiKey = env.RESEND_API_KEY?.trim() ?? "";
   const from = env.DENOMINATED_EMAIL_FROM?.trim() ?? "";
   const appUrl = env.NEXT_PUBLIC_APP_URL?.trim() ?? "";

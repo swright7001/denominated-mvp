@@ -48,8 +48,8 @@ comes from and what shape it should have.
 | Offer rehearsal | `DENOMINATED_PAID_LAUNCH_AT`, `STRIPE_FOUNDING_PROMOTION_CODE_ID` |
 | Stripe webhooks | `STRIPE_WEBHOOK_SECRET`, `DENOMINATED_STRIPE_WEBHOOK_SYNC_SECRET` |
 | Sandbox tax | `DENOMINATED_STRIPE_AUTOMATIC_TAX_ENABLED=true` |
-| Email foundation | `RESEND_API_KEY` |
-| Email sender | `DENOMINATED_EMAIL_FROM` |
+| Email delivery rehearsal (not Netlify QA) | `RESEND_API_KEY`, `DENOMINATED_EMAIL_FROM` |
+| Netlify QA mail isolation | `DENOMINATED_ENABLE_RECURRING_EMAIL=false`; no Resend key or sender |
 | App URL | `NEXT_PUBLIC_APP_URL` |
 | Feature flag | `DENOMINATED_ENABLE_PAID_CHECKOUT` |
 
@@ -63,6 +63,13 @@ Preview sync secret to the isolated Convex environment. Never use
 an implicit CLI deployment target. Redeploy with checkout off and check
 `/api/readiness/paid-preview` for missing configuration. The endpoint reports
 variable names, not secret values, and is disabled in Production.
+
+On Netlify QA, require `email-isolation`, not `email`. Check that POST
+`/api/email/weekly-report` returns 503 `EMAIL_NOT_CONFIGURED` and that the
+separate QA Convex scheduler is off. This is not delivery evidence. Verified
+production sender, inbox delivery and scheduler checks remain required for launch.
+Keep draft previews private. Only the isolated site's primary netlify.app
+address needs public visibility for Stripe test event delivery.
 
 Never paste live Stripe keys into Preview. Use Stripe test-mode keys, products,
 prices, and webhook secrets until the paid launch is approved.

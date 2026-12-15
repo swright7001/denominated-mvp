@@ -1,7 +1,7 @@
 import { checkoutPlans, paidLaunchWindow } from "./checkout";
 import { billingPortalConfiguration } from "./billing";
 import { previewTargetErrors } from "./convex";
-import { deploymentStage } from "./deployment";
+import { deploymentStage, isNetlifyPreview } from "./deployment";
 import { absoluteUrl, siteConfig } from "./site";
 import { getSupportContact } from "./support";
 
@@ -160,7 +160,7 @@ const requiredPaidLaunchDecisionGroups = [
 const paidPreviewVerificationChecks = [
   {
     id: "preview-deployment",
-    label: "Paid branch deployed to Vercel Preview",
+    label: "Paid branch deployed to the intended Preview host",
     details:
       "The paid launch branch must be tested from a Preview deployment before it is merged or promoted.",
   },
@@ -214,6 +214,19 @@ function getProviderEnvChecks(
 ): ReadinessCheck[] {
   const targetErrors = mode === "preview" ? previewTargetErrors(env) : [];
   return requiredLaunchEnvGroups.map((group) => {
+    if (mode === "preview" && group.id === "email" && isNetlifyPreview(env)) {
+      const invalid = group.envVars.filter(key => env[key]);
+      if (env.DENOMINATED_ENABLE_RECURRING_EMAIL !== "false") {
+        invalid.push("DENOMINATED_ENABLE_RECURRING_EMAIL");
+      }
+      return {
+        id: "email-isolation",
+        label: "QA requires recurring email off and no sender or Resend key",
+        status: invalid.length === 0 ? "ready" : "missing",
+        details: "Set DENOMINATED_ENABLE_RECURRING_EMAIL=false and remove the sender and Resend key. This does not verify delivery.",
+        missingEnvVars: invalid,
+      };
+    }
     const missingEnvVars = group.envVars.filter((key) => {
       const value = env[key]?.trim();
 

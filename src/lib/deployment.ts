@@ -28,6 +28,10 @@ export function previewOrigin(env: Env) {
   return "https://denominated-paid-v2-preview.vercel.app";
 }
 
+export function isNetlifyPreview(env: Env = process.env) {
+  return deploymentStage(env) === "preview" && Boolean(env.SITE_ID || env.NETLIFY === "true");
+}
+
 export function billingOrigin(requestUrl: string, env: Env = process.env) {
   return deploymentStage(env) === "production"
     ? siteConfig.url
