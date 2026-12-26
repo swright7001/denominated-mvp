@@ -15,20 +15,20 @@ export function Footer() {
           </p>
         </div>
         <div className="flex flex-wrap gap-4 text-sm text-[var(--text-secondary)] md:justify-end">
-          <Link href="/calculator">Calculator</Link>
-          <Link href="/examples">Examples</Link>
-          <Link href="/examples/price-history">Price history</Link>
-          <Link href="/watchlist">Watchlist</Link>
-          <Link href="/dashboard">Dashboard</Link>
-          <Link href="/walkthrough">Walkthrough</Link>
-          <Link href="/plans">Plans</Link>
-          <Link href="/account">Account</Link>
-          <Link href="/learn">Learn</Link>
-          <Link href="/support">Support</Link>
-          <Link href="/billing">Billing</Link>
-          <Link href="/legal/terms">Terms</Link>
-          <Link href="/legal/privacy">Privacy</Link>
-          <Link href="/legal/refunds">Refunds</Link>
+          <Link prefetch={false} href="/calculator">Calculator</Link>
+          <Link prefetch={false} href="/examples">Examples</Link>
+          <Link prefetch={false} href="/examples/price-history">Price history</Link>
+          <Link prefetch={false} href="/watchlist">Watchlist</Link>
+          <Link prefetch={false} href="/dashboard">Dashboard</Link>
+          <Link prefetch={false} href="/walkthrough">Walkthrough</Link>
+          <Link prefetch={false} href="/plans">Plans</Link>
+          <Link prefetch={false} href="/account">Account</Link>
+          <Link prefetch={false} href="/learn">Learn</Link>
+          <Link prefetch={false} href="/support">Support</Link>
+          <Link prefetch={false} href="/billing">Billing</Link>
+          <Link prefetch={false} href="/legal/terms">Terms</Link>
+          <Link prefetch={false} href="/legal/privacy">Privacy</Link>
+          <Link prefetch={false} href="/legal/refunds">Refunds</Link>
         </div>
       </div>
     </footer>
