@@ -58,7 +58,7 @@ function LocalWatchlistExperience() {
     getWatchlistSnapshot,
     getServerWatchlistSnapshot,
   );
-  const btcPrices = useBTCPrices(savedScenarios);
+  const btcPrices = useBTCPrices(savedScenarios, "watchlist");
   const planTier = useSyncExternalStore(
     subscribeToPlanTier,
     getPlanTierSnapshot,
@@ -150,7 +150,7 @@ function SignedInAccountWatchlistExperience() {
     () => (savedScenarioDocs ?? []).map(toSavedScenario),
     [savedScenarioDocs],
   );
-  const btcPrices = useBTCPrices(savedScenarios);
+  const btcPrices = useBTCPrices(savedScenarios, "watchlist");
   const planTier: PlanTier = account?.planTier ?? "freeAccount";
   const hasProAccess = isProEntitled(planTier);
   const visibleSavedScenarios = hasProAccess

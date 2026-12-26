@@ -1,0 +1,110 @@
+import assert from "node:assert/strict";
+import test, { type TestContext } from "node:test";
+import { loadBTCPrices } from "../src/lib/use-btc-prices";
+
+function mockFrames(t: TestContext) {
+  let pending: FrameRequestCallback | undefined;
+  globalThis.requestAnimationFrame = (callback) => {
+    assert.equal(pending, undefined);
+    pending = callback;
+    return 1;
+  };
+  const cancel = t.mock.fn(() => {
+    pending = undefined;
+  });
+  globalThis.cancelAnimationFrame = cancel;
+  t.after(() => {
+    Reflect.deleteProperty(globalThis, "requestAnimationFrame");
+    Reflect.deleteProperty(globalThis, "cancelAnimationFrame");
+  });
+  function frame() {
+    const callback = pending;
+    pending = undefined;
+    callback?.(0);
+  }
+  return { frame, cancel };
+}
+
+function delayYen(t: TestContext) {
+  let finish!: (response: Response) => void;
+  const delayed = new Promise<Response>((resolve) => {
+    finish = resolve;
+  });
+  t.mock.method(globalThis, "fetch", async (url: string) =>
+    url.endsWith("JPY")
+      ? (await delayed).clone()
+      : Response.json({ price: 100000 }),
+  );
+  return () => finish(Response.json({ price: 15000000 }));
+}
+
+test("watchlist prices can arrive independently while dashboard prices stay atomic", async (t) => {
+  const { frame } = mockFrames(t);
+  const finish = delayYen(t);
+  const signal = new AbortController().signal;
+  const cards: string[][] = [];
+  const dashboard: string[][] = [];
+  const watch = loadBTCPrices(["USD", "JPY"], "watchlist", signal, (prices) =>
+    cards.push(Object.keys(prices)),
+  );
+  const report = loadBTCPrices(["USD", "JPY"], "snapshot", signal, (prices) =>
+    dashboard.push(Object.keys(prices)),
+  );
+
+  await new Promise((resolve) => setImmediate(resolve));
+  frame();
+  assert.deepEqual(cards, [["USD"]]);
+  assert.deepEqual(dashboard, []);
+  finish();
+  await Promise.all([watch, report]);
+  assert.deepEqual(cards, [["USD"], ["USD", "JPY"]]);
+  assert.deepEqual(dashboard, [["USD", "JPY"]]);
+});
+
+test("a dropped or unconverted quote leaves saved values until the next load", async (t) => {
+  const { frame } = mockFrames(t);
+  let offline = true;
+  t.mock.method(globalThis, "fetch", async (url: string) => {
+    if (offline && url.endsWith("JPY")) throw new Error("reset");
+    return Response.json({
+      price: 100000,
+      manualPriceRequired: offline && url.endsWith("EUR"),
+    });
+  });
+  const updates: string[][] = [];
+  const load = () =>
+    loadBTCPrices(
+      ["USD", "JPY", "EUR"],
+      "watchlist",
+      new AbortController().signal,
+      (prices) => updates.push(Object.keys(prices).sort()),
+    );
+  await load();
+  frame();
+  assert.deepEqual(updates, [["USD"]]);
+  offline = false;
+  await load();
+  frame();
+  assert.deepEqual(updates, [["USD"], ["EUR", "JPY", "USD"]]);
+});
+
+test("aborting prevents queued frames and late responses from updating the list", async (t) => {
+  const { frame, cancel } = mockFrames(t);
+  const controller = new AbortController();
+  const finish = delayYen(t);
+  const publish = t.mock.fn();
+  const load = loadBTCPrices(
+    ["USD", "JPY"],
+    "watchlist",
+    controller.signal,
+    publish,
+  );
+  await new Promise((resolve) => setImmediate(resolve));
+  controller.abort();
+  assert.equal(cancel.mock.callCount(), 1);
+  frame();
+  finish();
+  await load;
+  frame();
+  assert.equal(publish.mock.callCount(), 0);
+});
