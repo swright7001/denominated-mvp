@@ -40,8 +40,12 @@ test("the home controls stream before one shared quote supplies every price", as
     html += decoder.decode(value, { stream: true });
   }
 
-  assert.match(html, /aria-label="Expense"/);
-  assert.match(html, /aria-label="Time horizon"/);
+  // The links cannot reflect native edits until React can handle changes.
+  for (const label of ["Expense", "Time horizon"]) {
+    const control = html.match(new RegExp(`<select[^>]*aria-label="${label}"[^>]*>`));
+    assert.ok(control);
+    assert.match(control[0], /disabled/);
+  }
   assert.match(html, /href="\/calculator\?preset=vacation&amp;term=/);
   assert.match(html, /Loading Bitcoin price/);
   // An interrupted download needs the recovery link even with scripts enabled.

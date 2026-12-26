@@ -1,6 +1,6 @@
 "use client";
 
-import { use, useCallback, useState } from "react";
+import { use, useState, useSyncExternalStore } from "react";
 import {
   ArrowRight,
   Car,
@@ -55,20 +55,15 @@ function BitcoinCost({
   return <>or {formatBTC(amount / priceUSD)} BTC today</>;
 }
 
+const noSubscription = () => () => {};
+
 export function Horizon({ price }: { price: HomePrice }) {
   const [item, setItem] = useState(
     () => scenarios.find((s) => s.slug === "vacation") ?? scenarios[0],
   );
   const [years, setYears] = useState(item.years);
-  // Capture native selections made while the browser was downloading React.
-  const readExpense = useCallback((select: HTMLSelectElement | null) => {
-    if (!select) return;
-    const selected = scenarios.find((s) => s.slug === select.value);
-    if (selected) setItem(selected);
-  }, []);
-  const readYears = useCallback((select: HTMLSelectElement | null) => {
-    if (select) setYears(Number(select.value));
-  }, []);
+  // Until hydration the links still point to the server-rendered defaults.
+  const interactive = useSyncExternalStore(noSubscription, () => true, () => false);
   const subject = subjects[item.slug] ?? item.itemName;
   const amount = item.currentItemPriceUSD;
   return (
@@ -87,8 +82,13 @@ export function Horizon({ price }: { price: HomePrice }) {
             <select
               aria-label="Expense"
               value={item.slug}
-              ref={readExpense}
-              onChange={(event) => readExpense(event.currentTarget)}
+              disabled={!interactive}
+              onChange={(event) => {
+                const selected = scenarios.find(
+                  (a) => a.slug === event.target.value,
+                );
+                if (selected) setItem(selected);
+              }}
             >
               {scenarios.map((a) => (
                 <option key={a.slug} value={a.slug}>
@@ -106,8 +106,8 @@ export function Horizon({ price }: { price: HomePrice }) {
               <select
                 aria-label="Time horizon"
                 value={years}
-                ref={readYears}
-                onChange={(event) => readYears(event.currentTarget)}
+                disabled={!interactive}
+                onChange={(event) => setYears(Number(event.target.value))}
               >
                 {Array.from({ length: 20 }, (_, i) => (
                   <option key={i + 1} value={i + 1}>
