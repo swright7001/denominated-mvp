@@ -1,9 +1,11 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { defaultScenario } from "../src/lib/scenarios";
+import type { SavedScenario, ScenarioInput } from "../src/lib/types";
 import {
   addSavedScenario,
   buildSavedScenario,
+  haveSameWatchlistValues,
   parseSavedScenarios,
   renameSavedScenario,
   removeSavedScenario,
@@ -77,4 +79,53 @@ test("serializeSavedScenarios round trips with parseSavedScenarios", () => {
     parseSavedScenarios(serializeSavedScenarios([savedScenario])),
     [savedScenario],
   );
+});
+
+test("a rename invalidates just one card after the whole watchlist is reloaded", () => {
+  const rows = Array.from({ length: 100 }, (_, index) =>
+    buildSavedScenario(defaultScenario, { id: String(index) }),
+  );
+  const next = parseSavedScenarios(
+    serializeSavedScenarios(renameSavedScenario(rows, "42", "New name")),
+  );
+
+  assert.notEqual(rows[0], next[0]);
+  assert.deepEqual(
+    rows.filter((row, index) => !haveSameWatchlistValues(row, next[index]))
+      .map((row) => row.id),
+    ["42"],
+  );
+});
+
+test("watchlist equality tracks all saved values, including calculator inputs", () => {
+  const original = buildSavedScenario(defaultScenario, {
+    id: "first",
+    savedAt: "2026-06-13T00:00:00.000Z",
+  });
+  const metadata: Required<Omit<SavedScenario, "scenario">> = {
+    id: "other",
+    savedAt: "2026-06-14T00:00:00.000Z",
+    baselineBTCPriceUSD: 90000,
+    baselineItemCostBTC: 0.25,
+    baselineCurrencyCode: "CHF",
+  };
+  const inputs: Required<ScenarioInput> = {
+    itemName: "Other expense",
+    currencyCode: "EUR",
+    currentItemPriceUSD: 900,
+    currentBTCPriceUSD: 91000,
+    years: 7,
+    itemInflationRate: 8,
+    btcGrowthRate: 11,
+    purchaseType: "monthly",
+  };
+
+  for (const [key, value] of Object.entries(metadata)) {
+    const next = { ...original, [key]: value };
+    assert.equal(haveSameWatchlistValues(original, next), false, key);
+  }
+  for (const [key, value] of Object.entries(inputs)) {
+    const next = { ...original, scenario: { ...original.scenario, [key]: value } };
+    assert.equal(haveSameWatchlistValues(original, next), false, key);
+  }
 });
