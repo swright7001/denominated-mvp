@@ -2,6 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { defineTestApp } from "convex-test";
 import schema from "../convex/schema";
+import * as accounts from "../convex/accounts";
 import * as savedScenarios from "../convex/savedScenarios";
 import { toConvexSavedScenarioInput } from "../src/lib/convex-storage";
 import { defaultScenario } from "../src/lib/scenarios";
@@ -9,7 +10,18 @@ import { buildSavedScenario } from "../src/lib/watchlist";
 
 const { getSavedScenarioImportDecision } = savedScenarios;
 const { api, createTest } = defineTestApp({ schema }).defineModules({
+  accounts,
   savedScenarios,
+});
+
+test("both account clients work before storage activation and reject signed-out reads", async () => {
+  const t = createTest();
+  const owner = t.withIdentity({ tokenIdentifier: "new-owner" });
+  assert.equal(await owner.query(api.accounts.getViewerAccount), null);
+  assert.deepEqual(await owner.query(api.savedScenarios.list, { limit: 100 }), []);
+  assert.equal(await owner.query(api.savedScenarios.cappedCount), 0);
+  await assert.rejects(t.query(api.accounts.getViewerAccount), /Sign in/);
+  await assert.rejects(t.query(api.savedScenarios.list, { limit: 100 }), /Sign in/);
 });
 
 test("the account count requires sign-in and only includes the viewer's scenarios", async () => {

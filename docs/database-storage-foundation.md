@@ -64,6 +64,33 @@ Stripe checkout metadata includes the Convex account id. Webhook persistence
 matches accounts by Convex account id first, then Stripe customer id, then email
 as a final fallback.
 
+### Releasing the account count
+
+The web and Convex deployments are independent. Production web builds start
+on merge to `main`. Release the additive Convex change first and keep
+`savedScenarios.list` available for older clients.
+
+1. Before promoting the web build, check the target backend from an authenticated
+   release shell with `NEXT_PUBLIC_CONVEX_URL` exported from the **web target's**
+   configuration. Run the following read-only check before merging to `main`.
+   For a separate test deployment, replace `--prod` with
+   `--deployment <deployment-name>` and use its matching web configuration.
+
+   ```bash
+   set -o pipefail
+   npx convex function-spec --prod | node scripts/check-account-queries.mjs
+   ```
+
+2. Stop on any failure. The check verifies deployment identity and the public
+   query signatures for both client versions. It reads metadata only. In
+   Preview, verify sign-in, an unactivated account showing zero, and a saved
+   scenario appearing in both the account count and the watchlist.
+3. Release the web build after these checks. If rollback is needed, restore
+   the previous web build first. Keep both queries deployed so open tabs
+   and cached clients still work. Production can redact missing functions
+   and unrelated server failures to the same message, so the client must
+   continue surfacing errors.
+
 ## Clerk Dependency
 
 Convex authenticated writes require Clerk JWT configuration:
