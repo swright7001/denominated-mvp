@@ -8,6 +8,7 @@ import { ArrowRight, BookmarkPlus, Pencil, RotateCcw, Trash2 } from "lucide-reac
 import { AccountStorageBoundary } from "./AccountStorageBoundary";
 import { api } from "../../convex/_generated/api";
 import type { Doc, Id } from "../../convex/_generated/dataModel";
+import type { BTCPriceResult } from "@/lib/btc-price";
 import { formatBTC } from "@/lib/calculations";
 import {
   formatCurrency,
@@ -58,7 +59,7 @@ function LocalWatchlistExperience() {
     getWatchlistSnapshot,
     getServerWatchlistSnapshot,
   );
-  const btcPrices = useBTCPrices(savedScenarios);
+  const btcPrices = useBTCPrices(savedScenarios, "watchlist");
   const planTier = useSyncExternalStore(
     subscribeToPlanTier,
     getPlanTierSnapshot,
@@ -103,10 +104,7 @@ function LocalWatchlistExperience() {
               <WatchlistCard
                 key={savedScenario.id}
                 savedScenario={savedScenario}
-                currentBTCPriceUSD={
-                  btcPrices[normalizeCurrencyCode(savedScenario.scenario.currencyCode)]?.price ??
-                  savedScenario.scenario.currentBTCPriceUSD
-                }
+                quote={btcPrices[normalizeCurrencyCode(savedScenario.scenario.currencyCode)]}
                 onDelete={deleteLocalScenario}
                 onRename={renameLocalScenario}
               />
@@ -150,7 +148,7 @@ function SignedInAccountWatchlistExperience() {
     () => (savedScenarioDocs ?? []).map(toSavedScenario),
     [savedScenarioDocs],
   );
-  const btcPrices = useBTCPrices(savedScenarios);
+  const btcPrices = useBTCPrices(savedScenarios, "watchlist");
   const planTier: PlanTier = account?.planTier ?? "freeAccount";
   const hasProAccess = isProEntitled(planTier);
   const visibleSavedScenarios = hasProAccess
@@ -202,10 +200,7 @@ function SignedInAccountWatchlistExperience() {
               <WatchlistCard
                 key={savedScenario.id}
                 savedScenario={savedScenario}
-                currentBTCPriceUSD={
-                  btcPrices[normalizeCurrencyCode(savedScenario.scenario.currencyCode)]?.price ??
-                  savedScenario.scenario.currentBTCPriceUSD
-                }
+                quote={btcPrices[normalizeCurrencyCode(savedScenario.scenario.currencyCode)]}
                 onDelete={deleteSavedScenario}
                 onRename={renameScenario}
               />
@@ -296,19 +291,26 @@ function getServerPlanTierSnapshot(): PlanTier {
   return "noAccount";
 }
 
+function priceLabel(quote?: BTCPriceResult) {
+  if (!quote) return "Saved BTC price";
+  if (quote.status === "fallback") return "Fallback BTC price";
+  return quote.stale ? "Stale BTC quote" : "Last BTC quote";
+}
+
 const WatchlistCard = memo(function WatchlistCard({
   savedScenario,
-  currentBTCPriceUSD,
+  quote,
   onDelete,
   onRename,
 }: {
   savedScenario: SavedScenario;
-  currentBTCPriceUSD: number;
+  quote?: BTCPriceResult;
   onDelete: (id: string) => void;
   onRename: (id: string, itemName: string) => void;
 }) {
   const [isRenaming, setIsRenaming] = useState(false);
   const [draftName, setDraftName] = useState(savedScenario.scenario.itemName);
+  const currentBTCPriceUSD = quote?.price ?? savedScenario.scenario.currentBTCPriceUSD;
   const impact = useMemo(
     () => calculateScenarioImpact(savedScenario, currentBTCPriceUSD),
     [currentBTCPriceUSD, savedScenario],
@@ -401,7 +403,7 @@ const WatchlistCard = memo(function WatchlistCard({
           value={`${savedScenario.scenario.years} years`}
         />
         <WatchlistMetric
-          label="BTC price used"
+          label={priceLabel(quote)}
           value={formatCurrency(currentBTCPriceUSD, currencyCode)}
         />
       </dl>
@@ -448,7 +450,8 @@ const WatchlistCard = memo(function WatchlistCard({
 }, (previous, next) =>
   previous.onDelete === next.onDelete &&
   previous.onRename === next.onRename &&
-  previous.currentBTCPriceUSD === next.currentBTCPriceUSD &&
+  previous.quote?.price === next.quote?.price &&
+  priceLabel(previous.quote) === priceLabel(next.quote) &&
   haveSameWatchlistValues(previous.savedScenario, next.savedScenario),
 );
 
