@@ -33,8 +33,19 @@ export default async function Home({
 
   return (
     <Layout btcPrice={price}>
+      {stream && (
+        <noscript>
+          <Link
+            className="container block py-3 underline"
+            href="/?stream=0"
+            prefetch={false}
+          >
+            View the Bitcoin price and examples without JavaScript
+          </Link>
+        </noscript>
+      )}
       <Horizon price={price} />
-      <div className="container pb-6" id="btc-reference">
+      <div className="container scroll-mt-20 pb-6" id="btc-reference">
         {stream ? (
           <div className="min-h-26 text-sm sm:min-h-20">
             <QuoteBoundary
@@ -45,11 +56,11 @@ export default async function Home({
             </QuoteBoundary>
             {/* Hydrate the link with the controls even if the quote never arrives. */}
             <Link
-              className="hidden px-4 pb-3 underline peer-data-[retry]:inline-block"
-              href="/?stream=0"
+              className="hidden px-4 pb-3 underline [@media(scripting:enabled)]:peer-data-[retry]:inline-block"
+              href="/?stream=0#btc-reference"
               prefetch={false}
             >
-              View the Bitcoin price and examples<noscript> without JavaScript</noscript>
+              Retry price and examples
             </Link>
           </div>
         ) : await status}

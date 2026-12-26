@@ -46,8 +46,11 @@ test("the home controls stream before one shared quote supplies every price", as
   assert.match(html, /Loading Bitcoin price/);
   // An interrupted download needs the recovery link even with scripts enabled.
   const scripted = html.replace(/<noscript>[\s\S]*?<\/noscript>/g, "");
-  assert.match(scripted, /href="\/\?stream=0"/);
-  assert.match(html, /without JavaScript/);
+  assert.match(scripted, /href="\/\?stream=0#btc-reference"/);
+  assert.match(
+    html,
+    /<noscript><a [^>]*href="\/\?stream=0"[^>]*>View the Bitcoin price and examples without JavaScript<\/a><\/noscript>/,
+  );
   assert.doesNotMatch(html, /BTC today|Live BTC rate|Using fallback BTC rate/);
 
   const usd = 102500;
