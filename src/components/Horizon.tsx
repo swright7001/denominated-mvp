@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { use, useState, useSyncExternalStore } from "react";
 import {
   ArrowRight,
   Car,
@@ -13,7 +13,8 @@ import {
   Sparkles,
   Sunrise,
 } from "lucide-react";
-import type { BTCPriceResult } from "@/lib/btc-price";
+import { QuoteBoundary } from "./QuoteBoundary";
+import type { HomePrice } from "./Layout";
 import { duration, formatBTC } from "@/lib/calculations";
 import { formatCurrency } from "@/lib/currency";
 import { scenarios } from "@/lib/scenarios";
@@ -43,11 +44,26 @@ const shortcuts = [
   ["laptop", "A laptop", Laptop],
 ] as const;
 
-export function Horizon({ price }: { price: BTCPriceResult }) {
+function BitcoinCost({
+  amount,
+  price,
+}: {
+  amount: number;
+  price: HomePrice;
+}) {
+  const { priceUSD } = "then" in price ? use(price) : price;
+  return <>or {formatBTC(amount / priceUSD)} BTC today</>;
+}
+
+const noSubscription = () => () => {};
+
+export function Horizon({ price }: { price: HomePrice }) {
   const [item, setItem] = useState(
     () => scenarios.find((s) => s.slug === "vacation") ?? scenarios[0],
   );
   const [years, setYears] = useState(item.years);
+  // Until hydration the links still point to the server-rendered defaults.
+  const interactive = useSyncExternalStore(noSubscription, () => true, () => false);
   const subject = subjects[item.slug] ?? item.itemName;
   const amount = item.currentItemPriceUSD;
   return (
@@ -66,6 +82,7 @@ export function Horizon({ price }: { price: BTCPriceResult }) {
             <select
               aria-label="Expense"
               value={item.slug}
+              disabled={!interactive}
               onChange={(event) => {
                 const selected = scenarios.find(
                   (a) => a.slug === event.target.value,
@@ -89,6 +106,7 @@ export function Horizon({ price }: { price: BTCPriceResult }) {
               <select
                 aria-label="Time horizon"
                 value={years}
+                disabled={!interactive}
                 onChange={(event) => setYears(Number(event.target.value))}
               >
                 {Array.from({ length: 20 }, (_, i) => (
@@ -104,8 +122,14 @@ export function Horizon({ price }: { price: BTCPriceResult }) {
         <p>
           {item.slug === "vacation" ? "A week for two" : item.itemName} <i />{" "}
           {formatCurrency(amount)}
-          {item.purchaseType === "monthly" ? " / mo" : ""} or{" "}
-          {formatBTC(amount / price.priceUSD)} BTC today
+          {item.purchaseType === "monthly" ? " / mo" : ""}{" "}
+          <QuoteBoundary
+            key={"then" in price ? "stream" : "resolved"}
+            fallback="· Loading BTC rate…"
+            unavailable="· BTC rate unavailable"
+          >
+            <BitcoinCost amount={amount} price={price} />
+          </QuoteBoundary>
         </p>
         <TrackedLink
           className="copper-button"
