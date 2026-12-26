@@ -1,10 +1,12 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import {
+  currencyMetadata,
   formatCurrency,
   normalizeCurrencyCode,
   parseCurrencyInputDraft,
   roundCurrencyAmount,
+  supportedCurrencyCodes,
 } from "../src/lib/currency";
 import { calculateScenario } from "../src/lib/calculations";
 import { defaultScenario } from "../src/lib/scenarios";
@@ -27,6 +29,43 @@ test("currency formatting preserves precision rules at display boundaries", () =
   assert.match(formatCurrency(41000.5, "USD"), /41,000\.5/);
   assert.match(formatCurrency(41000.5, "EUR"), /41\.000,5/);
   assert.equal(formatCurrency(41000.5, "JPY").includes(".5"), false);
+});
+
+test("currency labels keep their locale and notation across repeated calls", () => {
+  for (const value of [0, 41_000.55, 999_999.99, 1_000_000, -1_000_000, 12.34]) {
+    for (const code of supportedCurrencyCodes) {
+      const { locale, minorUnits } = currencyMetadata[code];
+      const standard = {
+        style: "currency",
+        currency: code,
+        minimumFractionDigits: 0,
+        maximumFractionDigits: minorUnits,
+      } as const;
+      const regular = new Intl.NumberFormat(locale, standard).format(value);
+      const compact = new Intl.NumberFormat(locale, {
+        ...standard,
+        notation: "compact",
+      }).format(value);
+      assert.equal(formatCurrency(value, code), regular);
+      assert.equal(
+        formatCurrency(value, code, true),
+        Math.abs(value) >= 1_000_000 ? compact : regular,
+      );
+    }
+  }
+});
+
+test("changing amounts reuses the formatter for each currency and notation", (t) => {
+  const constructor = t.mock.method(Intl, "NumberFormat");
+  for (const code of supportedCurrencyCodes) {
+    formatCurrency(10, code);
+    formatCurrency(1_000_000, code, true);
+    const count = constructor.mock.callCount();
+    formatCurrency(20, code, true);
+    formatCurrency(2_000_000, code, true);
+    formatCurrency(2_000_000, code);
+    assert.equal(constructor.mock.callCount(), count);
+  }
 });
 
 test("converted input amounts round to the selected currency minor units", () => {

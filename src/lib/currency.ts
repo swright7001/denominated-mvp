@@ -32,21 +32,33 @@ export function normalizeCurrencyCode(value: unknown): CurrencyCode {
   return isCurrencyCode(value) ? value : defaultCurrencyCode;
 }
 
+// At most two formatters per supported currency, regardless of the amounts shown.
+const currencyFormatters = {
+  standard: new Map<CurrencyCode, Intl.NumberFormat>(),
+  compact: new Map<CurrencyCode, Intl.NumberFormat>(),
+};
+
 export function formatCurrency(
   value: number,
   currencyCode: CurrencyCode = defaultCurrencyCode,
   compact = false,
 ) {
-  const metadata = currencyMetadata[currencyCode];
-
-  return new Intl.NumberFormat(metadata.locale, {
-    style: "currency",
-    currency: currencyCode,
-    currencyDisplay: "symbol",
-    minimumFractionDigits: 0,
-    maximumFractionDigits: metadata.minorUnits,
-    notation: compact && Math.abs(value) >= 1_000_000 ? "compact" : "standard",
-  }).format(value);
+  const notation = compact && Math.abs(value) >= 1_000_000 ? "compact" : "standard";
+  const formatters = currencyFormatters[notation];
+  let formatter = formatters.get(currencyCode);
+  if (!formatter) {
+    const metadata = currencyMetadata[currencyCode];
+    formatter = new Intl.NumberFormat(metadata.locale, {
+      style: "currency",
+      currency: currencyCode,
+      currencyDisplay: "symbol",
+      minimumFractionDigits: 0,
+      maximumFractionDigits: metadata.minorUnits,
+      notation,
+    });
+    formatters.set(currencyCode, formatter);
+  }
+  return formatter.format(value);
 }
 
 export function roundCurrencyAmount(
