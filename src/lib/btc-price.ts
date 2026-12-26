@@ -53,20 +53,50 @@ type CoinGeckoSimplePriceResponse = {
 
 type BTCPriceFetch = typeof fetch;
 
-type GetBTCPriceOptions = {
-  fetcher?: BTCPriceFetch;
+type BTCPriceOptions = {
   fetchedAt?: Date;
   currencyCode?: CurrencyCode;
   fiatRateFetcher?: () => Promise<FiatRateObservation>;
 };
 
-export async function getBTCPrice({
+// Prerendered pages each need their own fetch to register Next's revalidation.
+export function getBTCPrice({
   fetcher = fetch,
-  fetchedAt = new Date(),
-  currencyCode = defaultCurrencyCode,
-  fiatRateFetcher = () => getFiatReferenceRates({ fetchedAt }),
-}: GetBTCPriceOptions = {}): Promise<BTCPriceResult> {
+  ...options
+}: BTCPriceOptions & { fetcher?: BTCPriceFetch } = {}) {
+  return resolveBTCPrice(fetchCoinGeckoPayload(fetcher), options);
+}
+
+let pendingCoinGeckoPayload: Promise<unknown> | undefined;
+
+// Dynamic routes can share the public USD request until the body is read.
+export function getSharedBTCPrice(options: BTCPriceOptions = {}) {
+  pendingCoinGeckoPayload ??= fetchCoinGeckoPayload(fetch).finally(() => {
+    pendingCoinGeckoPayload = undefined;
+  });
+  return resolveBTCPrice(pendingCoinGeckoPayload, options);
+}
+
+async function resolveBTCPrice(
+  payload: Promise<unknown>,
+  {
+    fetchedAt = new Date(),
+    currencyCode = defaultCurrencyCode,
+    fiatRateFetcher = () => getFiatReferenceRates({ fetchedAt }),
+  }: BTCPriceOptions,
+): Promise<BTCPriceResult> {
   const normalizedCurrency = normalizeCurrencyCode(currencyCode);
+
+  try {
+    const usdPrice = parseCoinGeckoBTCPrice(await payload, fetchedAt);
+    return await localizeBTCPrice(usdPrice, normalizedCurrency, fiatRateFetcher);
+  } catch (error) {
+    const fallback = buildFallbackBTCPrice(getErrorMessage(error), fetchedAt);
+    return await localizeBTCPrice(fallback, normalizedCurrency, fiatRateFetcher);
+  }
+}
+
+async function fetchCoinGeckoPayload(fetcher: BTCPriceFetch): Promise<unknown> {
   const requestUrl = new URL(COINGECKO_SIMPLE_PRICE_URL);
   requestUrl.searchParams.set("ids", "bitcoin");
   requestUrl.searchParams.set("vs_currencies", "usd");
@@ -94,11 +124,7 @@ export async function getBTCPrice({
       throw new Error(`CoinGecko responded with ${response.status}`);
     }
 
-    const usdPrice = parseCoinGeckoBTCPrice(await response.json(), fetchedAt);
-    return await localizeBTCPrice(usdPrice, normalizedCurrency, fiatRateFetcher);
-  } catch (error) {
-    const fallback = buildFallbackBTCPrice(getErrorMessage(error), fetchedAt);
-    return await localizeBTCPrice(fallback, normalizedCurrency, fiatRateFetcher);
+    return await response.json();
   } finally {
     clearTimeout(timeout);
   }

@@ -8,6 +8,7 @@ import {
   buildBTCPriceLogEvent,
   buildFallbackBTCPrice,
   getBTCPrice,
+  getSharedBTCPrice,
   parseCoinGeckoBTCPrice,
   localizeBTCPrice,
 } from "../src/lib/btc-price";
@@ -93,6 +94,79 @@ test("getBTCPrice maps a provider response with injected fetch", async () => {
   assert.equal(result.status, "live");
   assert.equal(result.priceUSD, 101000);
   assert.equal(result.stale, false);
+});
+
+test("concurrent dynamic lookups share only the pending USD payload", async (t) => {
+  const fetchedAt = new Date("2026-07-18T12:00:00Z");
+  const provider = t.mock.method(globalThis, "fetch", async () =>
+    Response.json({
+      bitcoin: { usd: 110000, last_updated_at: fetchedAt.getTime() / 1000 },
+    }),
+  );
+  const later = new Date("2026-07-18T12:06:00Z");
+  const [batch, localized, injected] = await Promise.all([
+    Promise.all(
+      Array.from({ length: 24 }, () => getSharedBTCPrice({ fetchedAt })),
+    ),
+    getSharedBTCPrice({
+      fetchedAt: later,
+      currencyCode: "EUR",
+      fiatRateFetcher: async () => ({
+        ratesPerEUR: { USD: 1.1, EUR: 1, GBP: 0.85, CHF: 0.95, JPY: 180 },
+        observedAt: "2026-07-17",
+        fetchedAt: later.toISOString(),
+        status: "live",
+        provider: "European Central Bank",
+        sourceUrl: "https://data-api.ecb.europa.eu",
+        stale: false,
+      }),
+    }),
+    getBTCPrice({
+      fetcher: async () => Response.json({ bitcoin: { usd: 91000 } }),
+    }),
+  ]);
+
+  assert.equal(provider.mock.callCount(), 1);
+  assert.ok(batch.every((price) => price.price === 110000 && !price.stale));
+  assert.equal(localized.fetchedAt, later.toISOString());
+  assert.equal(localized.stale, true);
+  assert.equal(localized.currencyCode, "EUR");
+  assert.ok(Math.abs(localized.price - 100000) < 1e-10);
+  assert.equal(injected.price, 91000);
+
+  await getSharedBTCPrice();
+  assert.equal(provider.mock.callCount(), 2);
+});
+
+test("prerendered pages still register their own fetches", async (t) => {
+  const provider = t.mock.method(globalThis, "fetch", async () =>
+    Response.json({ bitcoin: { usd: 99000 } }),
+  );
+  await Promise.all([getSharedBTCPrice(), getBTCPrice(), getBTCPrice()]);
+  assert.equal(provider.mock.callCount(), 3);
+});
+
+test("a dropped connection releases all callers and allows a retry", async (t) => {
+  let offline = true;
+  const provider = t.mock.method(globalThis, "fetch", async () => {
+    if (offline) throw new Error("connection dropped");
+    return Response.json({ bitcoin: { usd: 99000 } });
+  });
+
+  const prices = await Promise.all(
+    Array.from({ length: 24 }, () => getSharedBTCPrice()),
+  );
+  assert.equal(provider.mock.callCount(), 1);
+  assert.ok(
+    prices.every(
+      (price) =>
+        price.status === "fallback" && price.price === BTC_PRICE_FALLBACK_USD,
+    ),
+  );
+
+  offline = false;
+  assert.equal((await getSharedBTCPrice()).price, 99000);
+  assert.equal(provider.mock.callCount(), 2);
 });
 
 test("BTC price localizes through official EUR-base cross rates", async () => {
