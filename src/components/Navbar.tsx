@@ -6,7 +6,7 @@ import { usePathname } from "next/navigation";
 import { Suspense, use, useEffect, useId, useState } from "react";
 import { Bitcoin, Menu, X } from "lucide-react";
 import { BrandMark } from "./BrandMark";
-import type { BTCPriceResult } from "@/lib/btc-price";
+import type { HomePrice } from "./Layout";
 import { formatCurrency } from "@/lib/currency";
 import { ThemeToggle } from "./ThemeToggle";
 
@@ -25,7 +25,7 @@ export function Navbar({
   btcPrice,
 }: {
   realAccountsEnabled?: boolean;
-  btcPrice?: Promise<BTCPriceResult>;
+  btcPrice?: HomePrice;
 }) {
   if (realAccountsEnabled) return <AuthAwareNavbar btcPrice={btcPrice} />;
 
@@ -37,7 +37,7 @@ export function Navbar({
   );
 }
 
-function AuthAwareNavbar({ btcPrice }: { btcPrice?: Promise<BTCPriceResult> }) {
+function AuthAwareNavbar({ btcPrice }: { btcPrice?: HomePrice }) {
   const { isLoaded, isSignedIn } = useUser();
   const accountItem =
     isLoaded && isSignedIn
@@ -47,8 +47,8 @@ function AuthAwareNavbar({ btcPrice }: { btcPrice?: Promise<BTCPriceResult> }) {
   return <NavbarShell btcPrice={btcPrice} accountItem={accountItem} />;
 }
 
-function BenchmarkPrice({ price }: { price: Promise<BTCPriceResult> }) {
-  const { status, stale, priceUSD } = use(price);
+function BenchmarkPrice({ price }: { price: HomePrice }) {
+  const { status, stale, priceUSD } = "then" in price ? use(price) : price;
   return (
     <>
       <span>{status === "fallback" ? "Fallback" : stale ? "Stale" : "BTC"}</span>
@@ -61,7 +61,7 @@ function NavbarShell({
   accountItem,
   btcPrice,
 }: {
-  btcPrice?: Promise<BTCPriceResult>;
+  btcPrice?: HomePrice;
   accountItem: { href: string; label: string };
 }) {
   const pathname = usePathname();

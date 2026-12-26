@@ -13,7 +13,7 @@ import {
   Sparkles,
   Sunrise,
 } from "lucide-react";
-import type { BTCPriceResult } from "@/lib/btc-price";
+import type { HomePrice } from "./Layout";
 import { duration, formatBTC } from "@/lib/calculations";
 import { formatCurrency } from "@/lib/currency";
 import { scenarios } from "@/lib/scenarios";
@@ -48,13 +48,13 @@ function BitcoinCost({
   price,
 }: {
   amount: number;
-  price: Promise<BTCPriceResult>;
+  price: HomePrice;
 }) {
-  const { priceUSD } = use(price);
+  const { priceUSD } = "then" in price ? use(price) : price;
   return <>or {formatBTC(amount / priceUSD)} BTC today</>;
 }
 
-export function Horizon({ price }: { price: Promise<BTCPriceResult> }) {
+export function Horizon({ price }: { price: HomePrice }) {
   const [item, setItem] = useState(
     () => scenarios.find((s) => s.slug === "vacation") ?? scenarios[0],
   );

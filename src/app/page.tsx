@@ -12,23 +12,51 @@ import { scenarios } from "@/lib/scenarios";
 
 export const dynamic = "force-dynamic";
 
-export default function Home() {
-  // One quote for all price displays. The controls can hydrate while it loads.
-  const btcPrice = getSharedBTCPrice();
+export default async function Home({
+  searchParams,
+}: {
+  searchParams: Promise<Record<string, string | string[] | undefined>>;
+}) {
+  // A streamed fallback needs a script to swap in its content. Without scripts,
+  // visitors can request the same page with all four price displays resolved.
+  const quote = getSharedBTCPrice();
+  const stream = (await searchParams).stream !== "0";
+  const price = stream ? quote : await quote;
+  const status = quote.then((btcPrice) => <BTCPriceStatus btcPrice={btcPrice} />);
+  const examples = quote.then(({ priceUSD }) => (
+    <PresetScenarioGrid
+      scenarios={applyBTCPriceToScenarios(scenarios, priceUSD)}
+      limit={6}
+      analyticsSurface="home"
+    />
+  ));
 
   return (
-    <Layout btcPrice={btcPrice}>
-      <Horizon price={btcPrice} />
+    <Layout btcPrice={price}>
+      {stream && (
+        <noscript>
+          <Link
+            className="container block py-3 underline"
+            href="/?stream=0"
+            prefetch={false}
+          >
+            View the Bitcoin price and examples without JavaScript
+          </Link>
+        </noscript>
+      )}
+      <Horizon price={price} />
       <div className="container pb-6" id="btc-reference">
-        <Suspense
-          fallback={
-            <p role="status" className="min-h-26 px-4 py-3 text-sm sm:min-h-20">
-              Loading Bitcoin price…
-            </p>
-          }
-        >
-          {btcPrice.then((price) => <BTCPriceStatus btcPrice={price} />)}
-        </Suspense>
+        {stream ? (
+          <Suspense
+            fallback={
+              <p role="status" className="min-h-26 px-4 py-3 text-sm sm:min-h-20">
+                Loading Bitcoin price…
+              </p>
+            }
+          >
+            {status}
+          </Suspense>
+        ) : await status}
       </div>
       <ProductWalkthrough />
 
@@ -42,15 +70,9 @@ export default function Home() {
             Free calculator. No signup or payment required.
           </p>
         </div>
-        <Suspense fallback={<LoadingExamples />}>
-          {btcPrice.then((price) => (
-            <PresetScenarioGrid
-              scenarios={applyBTCPriceToScenarios(scenarios, price.priceUSD)}
-              limit={6}
-              analyticsSurface="home"
-            />
-          ))}
-        </Suspense>
+        {stream ? (
+          <Suspense fallback={<LoadingExamples />}>{examples}</Suspense>
+        ) : await examples}
       </section>
 
       <section className="container grid gap-6 py-12 md:grid-cols-3">

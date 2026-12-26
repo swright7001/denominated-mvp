@@ -18,8 +18,10 @@ test("the home controls stream before one shared quote supplies every price", as
 
   let sendQuote!: (response: Response) => void;
   const quote = new Promise<Response>((resolve) => { sendQuote = resolve; });
-  const provider = t.mock.method(globalThis, "fetch", () => quote);
-  const stream = await renderToReadableStream(createElement(Home));
+  const provider = t.mock.method(globalThis, "fetch", async () => (await quote).clone());
+  const stream = await renderToReadableStream(
+    createElement(Home, { searchParams: Promise.resolve({}) }),
+  );
   const reader = stream.getReader();
   const decoder = new TextDecoder();
   let html = "";
@@ -33,6 +35,7 @@ test("the home controls stream before one shared quote supplies every price", as
   assert.match(html, /aria-label="Time horizon"/);
   assert.match(html, /href="\/calculator\?preset=vacation&amp;term=/);
   assert.match(html, /Loading Bitcoin price/);
+  assert.match(html, /href="\/\?stream=0"/);
   assert.doesNotMatch(html, /BTC today|Live BTC rate|Using fallback BTC rate/);
 
   const usd = 102500;
@@ -52,4 +55,13 @@ test("the home controls stream before one shared quote supplies every price", as
     assert.ok(scenario);
     assert.ok(html.includes(formatBTC(scenario.currentItemPriceUSD / usd)));
   }
+
+  const noScript = await renderToReadableStream(
+    createElement(Home, { searchParams: Promise.resolve({ stream: "0" }) }),
+  );
+  const resolved = await new Response(noScript).text();
+  assert.doesNotMatch(resolved, /Loading Bitcoin price|Loading BTC rate|<noscript>/);
+  assert.match(resolved, /Live BTC rate/);
+  assert.equal(resolved.match(/<article class="panel group/g)?.length, 6);
+  assert.equal(provider.mock.callCount(), 2);
 });
