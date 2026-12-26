@@ -382,7 +382,11 @@ export function CalculatorExperience({
             <div className="other-scenarios split">
               <span>Try another</span>
               {examples.slice(0, 4).map((a) => (
-                <Link key={a.slug} href={"/calculator?preset=" + a.slug}>
+                <Link
+                  key={a.slug}
+                  href={"/calculator?preset=" + a.slug}
+                  prefetch={false}
+                >
                   {a.itemName}
                 </Link>
               ))}
