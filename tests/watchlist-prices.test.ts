@@ -1,6 +1,18 @@
 import assert from "node:assert/strict";
 import test, { type TestContext } from "node:test";
-import { loadBTCPrices } from "../src/lib/use-btc-prices";
+import { defaultScenario } from "../src/lib/scenarios";
+import { getPriceCurrencyKey, loadBTCPrices } from "../src/lib/use-btc-prices";
+import { buildSavedScenario } from "../src/lib/watchlist";
+
+test("only the dashboard keeps USD when the last USD goal is removed", () => {
+  const usd = buildSavedScenario(defaultScenario);
+  const yen = buildSavedScenario({ ...defaultScenario, currencyCode: "JPY" });
+  assert.equal(getPriceCurrencyKey([usd, yen], "watchlist"), "JPY,USD");
+  assert.equal(getPriceCurrencyKey([yen], "watchlist"), "JPY");
+  assert.equal(getPriceCurrencyKey([], "watchlist"), "");
+  assert.equal(getPriceCurrencyKey([yen], "snapshot"), "JPY,USD");
+  assert.equal(getPriceCurrencyKey([], "snapshot"), "USD");
+});
 
 function mockFrames(t: TestContext) {
   let pending: FrameRequestCallback | undefined;

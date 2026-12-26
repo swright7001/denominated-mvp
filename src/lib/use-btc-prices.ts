@@ -11,26 +11,29 @@ import type { SavedScenario } from "./types";
 type Prices = Partial<Record<CurrencyCode, BTCPriceResult>>;
 type PriceMode = "snapshot" | "watchlist";
 
+export function getPriceCurrencyKey(
+  savedScenarios: SavedScenario[],
+  mode: PriceMode,
+) {
+  const currencies = new Set<CurrencyCode>();
+  // The dashboard also uses USD for comparisons regardless of saved goals.
+  if (mode === "snapshot") currencies.add("USD");
+  for (const { scenario } of savedScenarios) {
+    currencies.add(normalizeCurrencyCode(scenario.currencyCode));
+  }
+  return Array.from(currencies).sort().join(",");
+}
+
 export function useBTCPrices(
   savedScenarios: SavedScenario[],
   mode: PriceMode = "snapshot",
 ) {
   const currencyKey = useMemo(
-    () =>
-      Array.from(
-        new Set([
-          "USD" as CurrencyCode,
-          ...savedScenarios.map((savedScenario) =>
-            normalizeCurrencyCode(savedScenario.scenario.currencyCode),
-          ),
-        ]),
-      )
-        .sort()
-        .join(","),
-    [savedScenarios],
+    () => getPriceCurrencyKey(savedScenarios, mode),
+    [savedScenarios, mode],
   );
   const currencies = useMemo(
-    () => currencyKey.split(",") as CurrencyCode[],
+    () => (currencyKey ? (currencyKey.split(",") as CurrencyCode[]) : []),
     [currencyKey],
   );
   const [snapshot, setSnapshot] = useState<{
@@ -49,6 +52,7 @@ export function useBTCPrices(
   }
 
   useEffect(() => {
+    if (currencies.length === 0) return;
     const controller = new AbortController();
     void loadBTCPrices(currencies, mode, controller.signal, (prices) => {
       setSnapshot((previous) => {
