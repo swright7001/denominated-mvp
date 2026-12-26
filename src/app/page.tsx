@@ -1,3 +1,4 @@
+import { Suspense } from "react";
 import { Horizon } from "@/components/Horizon";
 import Link from "next/link";
 import { BTCPriceStatus } from "@/components/BTCPriceStatus";
@@ -11,18 +12,23 @@ import { scenarios } from "@/lib/scenarios";
 
 export const dynamic = "force-dynamic";
 
-export default async function Home() {
-  const btcPrice = await getSharedBTCPrice();
-  const pricedScenarios = applyBTCPriceToScenarios(
-    scenarios,
-    btcPrice.priceUSD,
-  );
+export default function Home() {
+  // One quote for all price displays. The controls can hydrate while it loads.
+  const btcPrice = getSharedBTCPrice();
 
   return (
     <Layout btcPrice={btcPrice}>
       <Horizon price={btcPrice} />
       <div className="container pb-6" id="btc-reference">
-        <BTCPriceStatus btcPrice={btcPrice} />
+        <Suspense
+          fallback={
+            <p role="status" className="min-h-26 px-4 py-3 text-sm sm:min-h-20">
+              Loading Bitcoin price…
+            </p>
+          }
+        >
+          {btcPrice.then((price) => <BTCPriceStatus btcPrice={price} />)}
+        </Suspense>
       </div>
       <ProductWalkthrough />
 
@@ -36,11 +42,15 @@ export default async function Home() {
             Free calculator. No signup or payment required.
           </p>
         </div>
-        <PresetScenarioGrid
-          scenarios={pricedScenarios}
-          limit={6}
-          analyticsSurface="home"
-        />
+        <Suspense fallback={<LoadingExamples />}>
+          {btcPrice.then((price) => (
+            <PresetScenarioGrid
+              scenarios={applyBTCPriceToScenarios(scenarios, price.priceUSD)}
+              limit={6}
+              analyticsSurface="home"
+            />
+          ))}
+        </Suspense>
       </section>
 
       <section className="container grid gap-6 py-12 md:grid-cols-3">
@@ -76,6 +86,16 @@ export default async function Home() {
         </div>
       </section>
     </Layout>
+  );
+}
+
+function LoadingExamples() {
+  return (
+    <div aria-busy="true" className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
+      {scenarios.slice(0, 6).map(({ slug }) => (
+        <div key={slug} className="h-64 rounded-lg bg-[var(--skeleton-base)]" />
+      ))}
+    </div>
   );
 }
 

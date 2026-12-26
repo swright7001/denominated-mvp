@@ -8,7 +8,7 @@ export function Layout({
   btcPrice,
 }: {
   children: React.ReactNode;
-  btcPrice?: BTCPriceResult;
+  btcPrice?: Promise<BTCPriceResult>;
 }) {
   return (
     <div className="page-shell flex min-h-screen flex-col">

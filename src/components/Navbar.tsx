@@ -3,7 +3,7 @@
 import { useUser } from "@clerk/nextjs";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { useEffect, useId, useState } from "react";
+import { Suspense, use, useEffect, useId, useState } from "react";
 import { Bitcoin, Menu, X } from "lucide-react";
 import { BrandMark } from "./BrandMark";
 import type { BTCPriceResult } from "@/lib/btc-price";
@@ -25,7 +25,7 @@ export function Navbar({
   btcPrice,
 }: {
   realAccountsEnabled?: boolean;
-  btcPrice?: BTCPriceResult;
+  btcPrice?: Promise<BTCPriceResult>;
 }) {
   if (realAccountsEnabled) return <AuthAwareNavbar btcPrice={btcPrice} />;
 
@@ -37,7 +37,7 @@ export function Navbar({
   );
 }
 
-function AuthAwareNavbar({ btcPrice }: { btcPrice?: BTCPriceResult }) {
+function AuthAwareNavbar({ btcPrice }: { btcPrice?: Promise<BTCPriceResult> }) {
   const { isLoaded, isSignedIn } = useUser();
   const accountItem =
     isLoaded && isSignedIn
@@ -47,11 +47,21 @@ function AuthAwareNavbar({ btcPrice }: { btcPrice?: BTCPriceResult }) {
   return <NavbarShell btcPrice={btcPrice} accountItem={accountItem} />;
 }
 
+function BenchmarkPrice({ price }: { price: Promise<BTCPriceResult> }) {
+  const { status, stale, priceUSD } = use(price);
+  return (
+    <>
+      <span>{status === "fallback" ? "Fallback" : stale ? "Stale" : "BTC"}</span>
+      {formatCurrency(priceUSD)}
+    </>
+  );
+}
+
 function NavbarShell({
   accountItem,
   btcPrice,
 }: {
-  btcPrice?: BTCPriceResult;
+  btcPrice?: Promise<BTCPriceResult>;
   accountItem: { href: string; label: string };
 }) {
   const pathname = usePathname();
@@ -110,14 +120,15 @@ function NavbarShell({
               aria-label="Bitcoin price details"
             >
               <Bitcoin size={17} />
-              <span>
-                {btcPrice.status === "fallback"
-                  ? "Fallback"
-                  : btcPrice.stale
-                    ? "Stale"
-                    : "BTC"}
-              </span>
-              {formatCurrency(btcPrice.priceUSD)}
+              <Suspense
+                fallback={
+                  <>
+                    <span>BTC</span>Loading…
+                  </>
+                }
+              >
+                <BenchmarkPrice price={btcPrice} />
+              </Suspense>
             </a>
           )}
           <ThemeToggle />

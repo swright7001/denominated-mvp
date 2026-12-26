@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { Suspense, use, useState } from "react";
 import {
   ArrowRight,
   Car,
@@ -43,7 +43,18 @@ const shortcuts = [
   ["laptop", "A laptop", Laptop],
 ] as const;
 
-export function Horizon({ price }: { price: BTCPriceResult }) {
+function BitcoinCost({
+  amount,
+  price,
+}: {
+  amount: number;
+  price: Promise<BTCPriceResult>;
+}) {
+  const { priceUSD } = use(price);
+  return <>or {formatBTC(amount / priceUSD)} BTC today</>;
+}
+
+export function Horizon({ price }: { price: Promise<BTCPriceResult> }) {
   const [item, setItem] = useState(
     () => scenarios.find((s) => s.slug === "vacation") ?? scenarios[0],
   );
@@ -104,8 +115,10 @@ export function Horizon({ price }: { price: BTCPriceResult }) {
         <p>
           {item.slug === "vacation" ? "A week for two" : item.itemName} <i />{" "}
           {formatCurrency(amount)}
-          {item.purchaseType === "monthly" ? " / mo" : ""} or{" "}
-          {formatBTC(amount / price.priceUSD)} BTC today
+          {item.purchaseType === "monthly" ? " / mo" : ""}{" "}
+          <Suspense fallback="· Loading BTC rate…">
+            <BitcoinCost amount={amount} price={price} />
+          </Suspense>
         </p>
         <TrackedLink
           className="copper-button"
