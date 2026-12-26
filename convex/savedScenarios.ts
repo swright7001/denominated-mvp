@@ -34,21 +34,32 @@ async function requireOwnerTokenIdentifier(ctx: QueryCtx | MutationCtx) {
   return identity.tokenIdentifier;
 }
 
+const maxListSize = 100;
+
+async function listForViewer(ctx: QueryCtx, limit = maxListSize) {
+  const ownerTokenIdentifier = await requireOwnerTokenIdentifier(ctx);
+
+  return ctx.db
+    .query("savedScenarios")
+    .withIndex("by_ownerTokenIdentifier", (q) =>
+      q.eq("ownerTokenIdentifier", ownerTokenIdentifier),
+    )
+    .order("desc")
+    .take(Math.min(Math.max(limit, 1), maxListSize));
+}
+
 export const list = query({
   args: {
     limit: v.optional(v.number()),
   },
-  handler: async (ctx, args) => {
-    const ownerTokenIdentifier = await requireOwnerTokenIdentifier(ctx);
+  handler: (ctx, args) => listForViewer(ctx, args.limit),
+});
 
-    return await ctx.db
-      .query("savedScenarios")
-      .withIndex("by_ownerTokenIdentifier", (q) =>
-        q.eq("ownerTokenIdentifier", ownerTokenIdentifier),
-      )
-      .order("desc")
-      .take(Math.min(Math.max(args.limit ?? 100, 1), 100));
-  },
+// The account metric counts the same capped list without sending its contents.
+export const cappedCount = query({
+  args: {},
+  returns: v.number(),
+  handler: async (ctx) => (await listForViewer(ctx)).length,
 });
 
 export const save = mutation({

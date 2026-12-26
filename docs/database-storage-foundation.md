@@ -42,6 +42,7 @@ Saved scenarios are owned by Convex auth identity through
 `convex/savedScenarios.ts`:
 
 - `list`
+- `cappedCount` returns the length of the viewer's most recent 100 scenarios for the account page.
 - `save`
 - `importLocalWatchlist`
 - `rename`

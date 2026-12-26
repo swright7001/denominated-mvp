@@ -46,7 +46,7 @@ function AccountBackedExperience() {
 function SignedInAccountExperience({ email }: { email: string }) {
   const { signOut } = useAuth();
   const account = useQuery(api.accounts.getViewerAccount);
-  const savedScenarios = useQuery(api.savedScenarios.list, { limit: 100 });
+  const savedScenarioCount = useQuery(api.savedScenarios.cappedCount);
   const ensureAccount = useMutation(api.accounts.ensureViewerAccount);
   const importLocalWatchlist = useMutation(
     api.savedScenarios.importLocalWatchlist,
@@ -60,7 +60,7 @@ function SignedInAccountExperience({ email }: { email: string }) {
   const [error, setError] = useState("");
   const [isWorking, setIsWorking] = useState(false);
 
-  if (account === undefined || savedScenarios === undefined) {
+  if (account === undefined || savedScenarioCount === undefined) {
     return <AccountLoadingState />;
   }
 
@@ -217,7 +217,7 @@ function SignedInAccountExperience({ email }: { email: string }) {
         <div className="grid gap-3 sm:grid-cols-2">
           <AccountMetric
             label="Saved in account"
-            value={`${savedScenarios.length}`}
+            value={`${savedScenarioCount}`}
           />
           <AccountMetric
             label="Account type"
