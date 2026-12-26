@@ -96,7 +96,13 @@ export async function loadBTCPrices(
       const price: BTCPriceResult = await response.json();
       if (signal.aborted) return;
       // An unavailable FX conversion carries the USD amount, not a local quote.
-      if (mode === "watchlist" && price.manualPriceRequired) return;
+      if (
+        mode === "watchlist" &&
+        (price.manualPriceRequired ||
+          price.currencyCode !== currency ||
+          !Number.isFinite(price.price) ||
+          price.price <= 0)
+      ) return;
       prices[currency] = price;
     } catch {
       // Failed requests leave the saved reference price in place.

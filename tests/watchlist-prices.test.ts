@@ -45,9 +45,9 @@ function delayYen(t: TestContext) {
   t.mock.method(globalThis, "fetch", async (url: string) =>
     url.endsWith("JPY")
       ? (await delayed).clone()
-      : Response.json({ price: 100000 }),
+      : Response.json({ currencyCode: "USD", price: 100000 }),
   );
-  return () => finish(Response.json({ price: 15000000 }));
+  return () => finish(Response.json({ currencyCode: "JPY", price: 15000000 }));
 }
 
 test("watchlist prices can arrive independently while dashboard prices stay atomic", async (t) => {
@@ -79,6 +79,7 @@ test("a dropped or unconverted quote leaves saved values until the next load", a
   t.mock.method(globalThis, "fetch", async (url: string) => {
     if (offline && url.endsWith("JPY")) throw new Error("reset");
     return Response.json({
+      currencyCode: url.slice(-3),
       price: 100000,
       manualPriceRequired: offline && url.endsWith("EUR"),
     });
@@ -100,6 +101,29 @@ test("a dropped or unconverted quote leaves saved values until the next load", a
   assert.deepEqual(updates, [["USD"], ["EUR", "JPY", "USD"]]);
 });
 
+test("watchlists batch usable quotes and ignore wrong currency or invalid amounts", async (t) => {
+  const { frame } = mockFrames(t);
+  const results = {
+    USD: { currencyCode: "USD", price: 92000, status: "live" },
+    GBP: { currencyCode: "GBP", price: 61000, status: "fallback" },
+    JPY: { currencyCode: "USD", price: 92000 },
+    EUR: { currencyCode: "EUR", price: -1 },
+    CHF: { currencyCode: "CHF", price: "90000" },
+  };
+  t.mock.method(globalThis, "fetch", async (url: string) =>
+    Response.json(results[url.slice(-3) as keyof typeof results]),
+  );
+  const updates: unknown[] = [];
+  await loadBTCPrices(
+    ["USD", "GBP", "JPY", "EUR", "CHF"],
+    "watchlist",
+    new AbortController().signal,
+    (prices) => updates.push(prices),
+  );
+  frame();
+  assert.deepEqual(updates, [{ USD: results.USD, GBP: results.GBP }]);
+});
+
 test("aborting prevents queued frames and late responses from updating the list", async (t) => {
   const { frame, cancel } = mockFrames(t);
   const controller = new AbortController();
@@ -119,4 +143,24 @@ test("aborting prevents queued frames and late responses from updating the list"
   await load;
   frame();
   assert.equal(publish.mock.callCount(), 0);
+});
+
+test("late quotes cannot mutate a partial update after the list changes", async (t) => {
+  const { frame } = mockFrames(t);
+  const finish = delayYen(t);
+  const controller = new AbortController();
+  const updates: unknown[] = [];
+  const load = loadBTCPrices(
+    ["USD", "JPY"],
+    "watchlist",
+    controller.signal,
+    (prices) => updates.push(prices),
+  );
+  await new Promise((resolve) => setImmediate(resolve));
+  frame();
+  controller.abort();
+  finish();
+  await load;
+  frame();
+  assert.deepEqual(updates, [{ USD: { currencyCode: "USD", price: 100000 } }]);
 });
