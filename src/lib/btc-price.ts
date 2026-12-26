@@ -67,14 +67,27 @@ export function getBTCPrice({
   return resolveBTCPrice(fetchCoinGeckoPayload(fetcher), options);
 }
 
-let pendingCoinGeckoPayload: Promise<unknown> | undefined;
+// Share a burst while leaving each caller at least 4s of the 4.5s deadline.
+const BTC_PRICE_JOIN_WINDOW_MS = 500;
+let pendingCoinGeckoRequest:
+  | { startedAt: number; payload: Promise<unknown> }
+  | undefined;
 
-// Dynamic routes can share the public USD request until the body is read.
 export function getSharedBTCPrice(options: BTCPriceOptions = {}) {
-  pendingCoinGeckoPayload ??= fetchCoinGeckoPayload(fetch).finally(() => {
-    pendingCoinGeckoPayload = undefined;
-  });
-  return resolveBTCPrice(pendingCoinGeckoPayload, options);
+  const now = performance.now();
+  if (
+    !pendingCoinGeckoRequest ||
+    now - pendingCoinGeckoRequest.startedAt >= BTC_PRICE_JOIN_WINDOW_MS
+  ) {
+    const payload = fetchCoinGeckoPayload(fetch).finally(() => {
+      // An older request can settle after a newer one has started.
+      if (pendingCoinGeckoRequest?.payload === payload) {
+        pendingCoinGeckoRequest = undefined;
+      }
+    });
+    pendingCoinGeckoRequest = { startedAt: now, payload };
+  }
+  return resolveBTCPrice(pendingCoinGeckoRequest.payload, options);
 }
 
 async function resolveBTCPrice(

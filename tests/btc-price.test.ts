@@ -146,6 +146,33 @@ test("prerendered pages still register their own fetches", async (t) => {
   assert.equal(provider.mock.callCount(), 3);
 });
 
+test("late arrivals share a fresh deadline even if the old request fails", async (t) => {
+  let now = 0;
+  t.mock.method(performance, "now", () => now);
+  const requests: ((response: Response) => void)[] = [];
+  t.mock.method(globalThis, "fetch", () =>
+    new Promise<Response>((resolve) => requests.push(resolve)),
+  );
+
+  const first = getSharedBTCPrice();
+  now = 499;
+  const early = getSharedBTCPrice();
+  now = 500;
+  const later = Array.from({ length: 24 }, () => getSharedBTCPrice());
+
+  requests[0](new Response(null, { status: 429 }));
+  assert.equal((await first).status, "fallback");
+  later.push(getSharedBTCPrice());
+
+  for (const respond of requests.slice(1)) {
+    respond(Response.json({ bitcoin: { usd: 99000 } }));
+  }
+  const prices = await Promise.all(later);
+  assert.equal(requests.length, 2);
+  assert.equal((await early).status, "fallback");
+  assert.ok(prices.every((price) => price.price === 99000));
+});
+
 test("a dropped connection releases all callers and allows a retry", async (t) => {
   let offline = true;
   const provider = t.mock.method(globalThis, "fetch", async () => {
