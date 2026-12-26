@@ -3,9 +3,10 @@
 import { useUser } from "@clerk/nextjs";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { Suspense, use, useEffect, useId, useState } from "react";
+import { use, useEffect, useId, useState } from "react";
 import { Bitcoin, Menu, X } from "lucide-react";
 import { BrandMark } from "./BrandMark";
+import { QuoteBoundary } from "./QuoteBoundary";
 import type { HomePrice } from "./Layout";
 import { formatCurrency } from "@/lib/currency";
 import { ThemeToggle } from "./ThemeToggle";
@@ -120,7 +121,9 @@ function NavbarShell({
               aria-label="Bitcoin price details"
             >
               <Bitcoin size={17} />
-              <Suspense
+              <QuoteBoundary
+                key={"then" in btcPrice ? "stream" : "resolved"}
+                unavailable="BTC unavailable"
                 fallback={
                   <>
                     <span>BTC</span>Loading…
@@ -128,7 +131,7 @@ function NavbarShell({
                 }
               >
                 <BenchmarkPrice price={btcPrice} />
-              </Suspense>
+              </QuoteBoundary>
             </a>
           )}
           <ThemeToggle />

@@ -1,4 +1,4 @@
-import { Suspense } from "react";
+import { QuoteBoundary } from "@/components/QuoteBoundary";
 import { Horizon } from "@/components/Horizon";
 import Link from "next/link";
 import { BTCPriceStatus } from "@/components/BTCPriceStatus";
@@ -33,29 +33,25 @@ export default async function Home({
 
   return (
     <Layout btcPrice={price}>
-      {stream && (
-        <noscript>
-          <Link
-            className="container block py-3 underline"
-            href="/?stream=0"
-            prefetch={false}
-          >
-            View the Bitcoin price and examples without JavaScript
-          </Link>
-        </noscript>
-      )}
       <Horizon price={price} />
       <div className="container pb-6" id="btc-reference">
         {stream ? (
-          <Suspense
-            fallback={
-              <p role="status" className="min-h-26 px-4 py-3 text-sm sm:min-h-20">
-                Loading Bitcoin price…
-              </p>
-            }
-          >
-            {status}
-          </Suspense>
+          <div className="min-h-26 text-sm sm:min-h-20">
+            <QuoteBoundary
+              fallback={<PriceNotice>Loading Bitcoin price…</PriceNotice>}
+              unavailable={<PriceNotice>Bitcoin price unavailable.</PriceNotice>}
+            >
+              {status}
+            </QuoteBoundary>
+            {/* Hydrate the link with the controls even if the quote never arrives. */}
+            <Link
+              className="hidden px-4 pb-3 underline peer-data-[retry]:inline-block"
+              href="/?stream=0"
+              prefetch={false}
+            >
+              View the Bitcoin price and examples<noscript> without JavaScript</noscript>
+            </Link>
+          </div>
         ) : await status}
       </div>
       <ProductWalkthrough />
@@ -71,7 +67,7 @@ export default async function Home({
           </p>
         </div>
         {stream ? (
-          <Suspense fallback={<LoadingExamples />}>{examples}</Suspense>
+          <QuoteBoundary fallback={<LoadingExamples />}>{examples}</QuoteBoundary>
         ) : await examples}
       </section>
 
@@ -108,6 +104,14 @@ export default async function Home({
         </div>
       </section>
     </Layout>
+  );
+}
+
+function PriceNotice({ children }: { children: string }) {
+  return (
+    <p role="status" data-retry className="peer px-4 pt-3">
+      {children}
+    </p>
   );
 }
 

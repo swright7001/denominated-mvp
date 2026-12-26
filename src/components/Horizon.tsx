@@ -1,6 +1,6 @@
 "use client";
 
-import { Suspense, use, useState } from "react";
+import { use, useCallback, useState } from "react";
 import {
   ArrowRight,
   Car,
@@ -13,6 +13,7 @@ import {
   Sparkles,
   Sunrise,
 } from "lucide-react";
+import { QuoteBoundary } from "./QuoteBoundary";
 import type { HomePrice } from "./Layout";
 import { duration, formatBTC } from "@/lib/calculations";
 import { formatCurrency } from "@/lib/currency";
@@ -59,6 +60,15 @@ export function Horizon({ price }: { price: HomePrice }) {
     () => scenarios.find((s) => s.slug === "vacation") ?? scenarios[0],
   );
   const [years, setYears] = useState(item.years);
+  // Capture native selections made while the browser was downloading React.
+  const readExpense = useCallback((select: HTMLSelectElement | null) => {
+    if (!select) return;
+    const selected = scenarios.find((s) => s.slug === select.value);
+    if (selected) setItem(selected);
+  }, []);
+  const readYears = useCallback((select: HTMLSelectElement | null) => {
+    if (select) setYears(Number(select.value));
+  }, []);
   const subject = subjects[item.slug] ?? item.itemName;
   const amount = item.currentItemPriceUSD;
   return (
@@ -77,12 +87,8 @@ export function Horizon({ price }: { price: HomePrice }) {
             <select
               aria-label="Expense"
               value={item.slug}
-              onChange={(event) => {
-                const selected = scenarios.find(
-                  (a) => a.slug === event.target.value,
-                );
-                if (selected) setItem(selected);
-              }}
+              ref={readExpense}
+              onChange={(event) => readExpense(event.currentTarget)}
             >
               {scenarios.map((a) => (
                 <option key={a.slug} value={a.slug}>
@@ -100,7 +106,8 @@ export function Horizon({ price }: { price: HomePrice }) {
               <select
                 aria-label="Time horizon"
                 value={years}
-                onChange={(event) => setYears(Number(event.target.value))}
+                ref={readYears}
+                onChange={(event) => readYears(event.currentTarget)}
               >
                 {Array.from({ length: 20 }, (_, i) => (
                   <option key={i + 1} value={i + 1}>
@@ -116,9 +123,13 @@ export function Horizon({ price }: { price: HomePrice }) {
           {item.slug === "vacation" ? "A week for two" : item.itemName} <i />{" "}
           {formatCurrency(amount)}
           {item.purchaseType === "monthly" ? " / mo" : ""}{" "}
-          <Suspense fallback="· Loading BTC rate…">
+          <QuoteBoundary
+            key={"then" in price ? "stream" : "resolved"}
+            fallback="· Loading BTC rate…"
+            unavailable="· BTC rate unavailable"
+          >
             <BitcoinCost amount={amount} price={price} />
-          </Suspense>
+          </QuoteBoundary>
         </p>
         <TrackedLink
           className="copper-button"
