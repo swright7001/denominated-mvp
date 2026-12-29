@@ -309,6 +309,13 @@
   }
 }
 @media (max-width: 430px) {
+  .vista:before {
+    background-image: image-set(
+      url("/brand/horizon-phone-2x.avif") type("image/avif") 2x,
+      url("/brand/horizon-phone-3x.avif") type("image/avif") 3x,
+      url("/brand/horizon.webp") 4x
+    );
+  }
   .vista h1 .long-term {
     font-size: 42px;
   }
