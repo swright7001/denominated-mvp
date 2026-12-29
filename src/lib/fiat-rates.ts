@@ -4,6 +4,7 @@ import {
   supportedCurrencyCodes,
   type CurrencyCode,
 } from "./currency";
+import { sharePendingPriceRequest } from "./shared-price-request";
 
 export const ECB_REFERENCE_RATE_URL =
   "https://data-api.ecb.europa.eu/service/data/EXR/D.USD+GBP+CHF+JPY.EUR.SP00.A?format=jsondata&lastNObservations=1&detail=dataonly";
@@ -45,13 +46,23 @@ type EcbPayload = {
 
 let lastKnownObservation: FiatRateObservation | null = null;
 
-export async function getFiatReferenceRates({
+export function getFiatReferenceRates({
   fetcher = fetch,
   fetchedAt = new Date(),
 }: {
   fetcher?: FiatRateFetch;
   fetchedAt?: Date;
 } = {}): Promise<FiatRateObservation> {
+  return resolveFiatReferenceRates(fetchEcbPayload(fetcher), fetchedAt);
+}
+
+const sharedEcbPayload = sharePendingPriceRequest(() => fetchEcbPayload(fetch));
+
+export function getSharedFiatReferenceRates(fetchedAt: Date) {
+  return resolveFiatReferenceRates(sharedEcbPayload(), fetchedAt);
+}
+
+async function fetchEcbPayload(fetcher: FiatRateFetch): Promise<unknown> {
   const controller = new AbortController();
   const timeout = setTimeout(() => controller.abort(), FIAT_RATE_FETCH_TIMEOUT_MS);
 
@@ -69,7 +80,18 @@ export async function getFiatReferenceRates({
       throw new Error(`ECB responded with ${response.status}`);
     }
 
-    const observation = parseEcbReferenceRates(await response.json(), fetchedAt);
+    return await response.json();
+  } finally {
+    clearTimeout(timeout);
+  }
+}
+
+async function resolveFiatReferenceRates(
+  payload: Promise<unknown>,
+  fetchedAt: Date,
+): Promise<FiatRateObservation> {
+  try {
+    const observation = parseEcbReferenceRates(await payload, fetchedAt);
     lastKnownObservation = observation;
     return observation;
   } catch (error) {
@@ -84,8 +106,6 @@ export async function getFiatReferenceRates({
     }
 
     return buildFallbackFiatRates(getErrorMessage(error), fetchedAt);
-  } finally {
-    clearTimeout(timeout);
   }
 }
 
