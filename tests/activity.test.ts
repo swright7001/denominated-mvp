@@ -12,10 +12,12 @@ test("production counters never use the goal database, a preview or an untrusted
     CLERK_JWT_ISSUER_DOMAIN: "https://clerk.getdenominated.com",
     NEXT_PUBLIC_CONVEX_URL: "https://other.convex.cloud",
   };
-  assert.equal(activityTarget(prod), "https://quirky-pony-428.convex.cloud");
+  const url = prod.NEXT_PUBLIC_APP_URL + "/api/analytics/event";
+  assert.equal(activityTarget(url, prod), "https://quirky-pony-428.convex.cloud");
+  assert.equal(activityTarget("https://candidate.vercel.app/api/analytics/event", prod), null);
   for (const change of [{ VERCEL_ENV: "preview" }, { NEXT_PUBLIC_APP_URL: "" },
     { CLERK_JWT_ISSUER_DOMAIN: "https://other.test" }, { NETLIFY: "true" }, { SITE_ID: "qa" }]) {
-    assert.equal(activityTarget({ ...prod, ...change }), null);
+    assert.equal(activityTarget(url, { ...prod, ...change }), null);
   }
 });
 

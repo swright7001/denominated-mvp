@@ -6,10 +6,10 @@ import { ownerSession } from "@/lib/owner";
 export const dynamic = "force-dynamic";
 const headers = { "Cache-Control": "private, no-store" };
 
-export async function GET() {
+export async function GET(request: Request) {
   try {
     const session = await ownerSession();
-    const url = activityTarget();
+    const url = activityTarget(request.url);
     if (!url || !session || process.env.NEXT_PUBLIC_ACTIVITY_ENABLED !== "true") {
       return new Response(null, { status: 404, headers });
     }
