@@ -5,7 +5,7 @@ export const siteConfig = {
   description:
     "A consumer purchasing-power calculator for comparing everyday expenses in dollars and Bitcoin over time.",
   url: "https://getdenominated.com",
-  ogImage: "/brand/logo.png",
+  ogImage: "/brand/preview.jpg",
 };
 
 export function absoluteUrl(path = "/") {
