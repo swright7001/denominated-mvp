@@ -443,6 +443,7 @@ function WatchlistCard({
       <Link
         className="outline-button mt-5 inline-flex w-full items-center justify-center gap-2 rounded-md px-4 py-3 text-[var(--accent-text)] transition hover:bg-[var(--accent-surface)] sm:w-auto"
         href={calculatorHref}
+        prefetch={false}
       >
         <RotateCcw size={18} />
         Open in Calculator
