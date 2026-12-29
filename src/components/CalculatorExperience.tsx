@@ -19,7 +19,7 @@ import {
 import { normalizeScenario } from "@/lib/scenario-validation";
 import { calculateScenario } from "@/lib/calculations";
 import { normalizeCurrencyCode, roundCurrencyAmount } from "@/lib/currency";
-import { defaultScenario, scenarios } from "@/lib/scenarios";
+import { defaultScenario, scenarios, getScenario } from "@/lib/scenarios";
 import type { BTCPriceResult } from "@/lib/btc-price";
 import type { ScenarioInput } from "@/lib/types";
 import { AssumptionsPanel } from "./AssumptionsPanel";
@@ -259,7 +259,10 @@ export function CalculatorExperience({
         return;
       }
       setScenario(normalizeScenario(scenario));
+      // The default car and renamed/custom goals are not explicit preset selections.
+      const preset = getScenario(params.get("preset") ?? "");
       trackProductEvent({
+        preset: !hasSharedScenario && preset?.itemName === scenario.itemName ? preset.slug : undefined,
         event: "calculator_used",
         source: hasSharedScenario ? "shared" : "direct",
       });
