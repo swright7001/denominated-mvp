@@ -223,6 +223,7 @@
   font-weight: 540;
 }
 .studio-bars {
+  position: relative;
   flex: 1;
   min-height: 215px;
   display: flex;
@@ -234,6 +235,15 @@
     transparent 1px,
     transparent 25%
   );
+}
+.year-key-hint {
+  display: none;
+  position: absolute;
+  bottom: calc(100% + 5px);
+  font-size: 12px;
+}
+.studio-bars:has(:focus-visible) .year-key-hint {
+  display: block;
 }
 .studio-bars button {
   flex: 1;
@@ -268,7 +278,7 @@
   font-size: 14px;
   font-weight: 520;
 }
-.studio-bars button:first-child small {
+.studio-bars button:first-of-type small {
   left: 6px;
 }
 .studio-bars button:last-child small {
