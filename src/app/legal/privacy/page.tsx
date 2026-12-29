@@ -35,15 +35,23 @@ const sections = [
   },
   {
     title: "Service Providers",
-    body: "Clerk processes account authentication, Convex stores account and saved-scenario data, Stripe processes payments and billing, Resend delivers opted-in email, Vercel hosts the app and provides operational analytics, and CoinGecko supplies the reference Bitcoin price. These providers process data under their own terms and privacy notices.",
+    body: "Clerk processes account authentication, Convex stores accounts, saved scenarios and site activity counts, Stripe processes payments and billing, Resend delivers opted-in email, Vercel or Netlify provides hosting and operational analytics, and CoinGecko supplies the reference Bitcoin price. These providers process data under their own terms and privacy notices.",
   },
   {
     title: "Payment Data",
     body: "Stripe handles payment details. Denominated stores billing identifiers and entitlement status needed to provide paid access, but does not store raw card numbers or card security codes.",
   },
   {
+    title: "Support Email",
+    body: "When you contact support, Spaceship forwards your message to our Gmail inbox. We use SMTP2GO to send replies. These services process your email address, message and delivery details. Please leave passwords, verification codes and payment card details out of support emails.",
+  },
+  {
     title: "Email And Analytics",
-    body: "You can opt out of optional educational and report emails. Required account, billing, security, and service messages may still be sent. Product analytics are used to understand performance and usage; Denominated does not enable session replay by default.",
+    body: "You can opt out of optional educational and report emails. Required account, billing, security, and service messages may still be sent. We count completed calculations, example opens and result copies. We may publish aggregate trends for catalog examples in our newsletter. These counts exclude custom names, prices and account identifiers. We do not record session replays.",
+  },
+  {
+    title: "Site Activity",
+    body: "When enabled, a random browser code estimates active browsers across tabs. It expires after five minutes of inactivity and is kept separately from daily totals. We retain daily counts for about a month. Our activity counter respects Do Not Track and Global Privacy Control.",
   },
   {
     title: "Retention And Your Choices",

@@ -1,0 +1,7 @@
+{
+  "name": "denominated-activity",
+  "private": true,
+  "dependencies": {
+    "convex": "^1.51.2"
+  }
+}
