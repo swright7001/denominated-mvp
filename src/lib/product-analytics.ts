@@ -14,7 +14,7 @@ const ctaIds = [
   "upgrade_compare_plans",
   "upgrade_run_free_scenario",
 ] as const;
-const checkoutPlans = ["proMonthly", "proAnnual", "lifetime"] as const;
+const checkoutPlans = ["lifetime"] as const;
 
 export type ProductAnalyticsInput =
   | { event: "calculator_used"; source: (typeof calculatorSources)[number]; preset?: string }

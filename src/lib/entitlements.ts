@@ -103,7 +103,7 @@ export const planEntitlements: Record<PlanTier, PlanEntitlements> = {
   lifetime: {
     tier: "lifetime",
     label: "Lifetime",
-    positioning: "Full Pro ownership forever.",
+    positioning: "Pay once to track your rent, car and other goals in one dashboard.",
     savedScenarioLimit: "unlimited",
     features: {
       calculatorAccess: "included",

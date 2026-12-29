@@ -159,6 +159,9 @@ test("Resend delivery uses idempotency and rejects malformed success responses",
   });
 
   assert.deepEqual(result, { id: "email_123" });
+  const payload = JSON.parse(request?.body as string);
+  assert.equal(payload.reply_to, "support@getdenominated.com");
+  assert.deepEqual(payload.to, ["user@example.com"]);
   assert.equal(
     (request?.headers as Record<string, string>)["Idempotency-Key"],
     "delivery_123",

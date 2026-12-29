@@ -1,9 +1,9 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { connection } from "next/server";
 import {
   Check,
   ChevronDown,
-  Clock,
   Infinity,
   Lock,
   Sparkles,
@@ -11,20 +11,25 @@ import {
 import { CheckoutButton } from "@/components/CheckoutButton";
 import { Layout } from "@/components/Layout";
 import { DISCLAIMER } from "@/components/Footer";
-import type { CheckoutPlanId } from "@/lib/checkout";
+import {
+  checkoutPlans, checkoutSelection, formatPlanPrice,
+  hasPaidLaunchStarted, isPaidCheckoutEnabled,
+} from "@/lib/checkout";
+import { billingTargetMatches, shouldBlockProductionPaidCheckout } from "@/lib/production-readiness";
+import { planEntitlements } from "@/lib/entitlements";
 import { absoluteUrl } from "@/lib/site";
 
 export const metadata: Metadata = {
   title: "Plans",
   description:
-    "Compare Denominated's free calculator, free account, Pro, and Lifetime purchasing-power tracking plans.",
+    "Use the calculator free. Save one goal with an account or unlock the full watchlist with a one-time Lifetime purchase.",
   alternates: {
     canonical: "/plans",
   },
   openGraph: {
     title: "Plans | Denominated",
     description:
-      "See what stays free and what becomes part of Denominated Pro and Lifetime.",
+      "Compare free access and Denominated Lifetime. One payment, no renewals.",
     url: absoluteUrl("/plans"),
   },
 };
@@ -41,7 +46,6 @@ const tiers = [
     cta: "Run a Scenario",
     href: "/calculator",
     featured: false,
-    checkoutPlanIds: [],
   },
   {
     name: "Free Account",
@@ -50,38 +54,22 @@ const tiers = [
     cadence: "with email signup",
     icon: Sparkles,
     summary: "Save your first scenario and see how it changes.",
-    body: "A light account gives you one saved scenario, a basic watchlist view, and opt-in educational updates.",
+    body: "Save one goal, keep your assumptions handy, and compare its BTC cost with the day you saved it.",
     cta: "Save a Scenario",
     href: "/calculator",
     featured: false,
-    checkoutPlanIds: [],
-  },
-  {
-    name: "Pro",
-    eyebrow: "Recurring tracking",
-    price: "$7/mo",
-    cadence: "or $59/year",
-    icon: Clock,
-    summary:
-      "Track real-life costs over time with a personal purchasing-power dashboard.",
-    body: "Unlimited saved scenarios, full watchlist, daily snapshots, weekly reports, email reports, and historical comparison.",
-    cta: "Preview Pro Tools",
-    href: "/dashboard",
-    featured: true,
-    checkoutPlanIds: ["proMonthly", "proAnnual"] satisfies CheckoutPlanId[],
   },
   {
     name: "Lifetime",
-    eyebrow: "Founder option",
-    price: "$99",
-    cadence: "one-time access",
+    eyebrow: "Full watchlist",
+    price: formatPlanPrice(checkoutPlans.lifetime.amountCents),
+    cadence: "once, no renewals",
     icon: Infinity,
-    summary: "Full Pro ownership forever.",
-    body: "Everything in Pro, plus lifetime access to future premium tools unless a later launch explicitly excludes them.",
-    cta: "View Lifetime Fit",
+    summary: planEntitlements.lifetime.positioning,
+    body: "Compare your latest 100 goals at a Bitcoin price you choose. Get daily snapshots and optional weekly reports for the life of the product.",
+    cta: "Compare features",
     href: "#matrix",
-    featured: false,
-    checkoutPlanIds: ["lifetime"] satisfies CheckoutPlanId[],
+    featured: true,
   },
 ];
 
@@ -90,110 +78,91 @@ const features = [
     feature: "Run calculator scenarios",
     free: "Included",
     account: "Included",
-    pro: "Included",
     lifetime: "Included",
   },
   {
     feature: "Use live BTC price",
     free: "Included",
     account: "Included",
-    pro: "Included",
     lifetime: "Included",
   },
   {
     feature: "Change manual assumptions",
     free: "Included",
     account: "Included",
-    pro: "Included",
     lifetime: "Included",
   },
   {
     feature: "View examples and learn content",
     free: "Included",
     account: "Included",
-    pro: "Included",
     lifetime: "Included",
   },
   {
     feature: "Copy and share results",
     free: "Included",
     account: "Included",
-    pro: "Included",
     lifetime: "Included",
   },
   {
     feature: "Saved scenarios",
     free: "Not included",
     account: "1 scenario",
-    pro: "Unlimited",
-    lifetime: "Unlimited",
+    lifetime: "Unlimited saves, latest 100 in view",
   },
   {
     feature: "Watchlist",
     free: "Not included",
     account: "Basic",
-    pro: "Full watchlist",
     lifetime: "Full watchlist",
+  },
+  {
+    feature: "Compare goals at a hypothetical BTC price",
+    free: "Not included",
+    account: "Not included",
+    lifetime: "Included",
   },
   {
     feature: "Daily purchasing-power snapshot",
     free: "Preview",
     account: "Limited preview",
-    pro: "Included",
     lifetime: "Included",
   },
   {
     feature: "Weekly cost-of-life report",
     free: "Preview",
     account: "Limited preview",
-    pro: "Included",
     lifetime: "Included",
   },
   {
     feature: "BTC movement impact",
     free: "Preview",
     account: "1 scenario",
-    pro: "All scenarios",
     lifetime: "All scenarios",
   },
   {
-    feature: "Historical comparison",
+    feature: "Compare with the day you saved",
     free: "Not included",
-    account: "Not included",
-    pro: "Included",
+    account: "1 scenario",
     lifetime: "Included",
   },
   {
     feature: "Email reports",
     free: "Not included",
-    account: "Education only",
-    pro: "Included",
-    lifetime: "Included",
-  },
-  {
-    feature: "Private share links and PDF exports",
-    free: "Not included",
     account: "Not included",
-    pro: "Included",
     lifetime: "Included",
   },
-  {
-    feature: "Custom categories and assumption presets",
-    free: "Not included",
-    account: "Not included",
-    pro: "Included",
-    lifetime: "Included",
-  },
-  {
-    feature: "Early access to future premium tools",
-    free: "Not included",
-    account: "Not included",
-    pro: "Not default",
-    lifetime: "Included",
-  },
+
 ];
 
-export default function PlansPage() {
+export default async function PlansPage({ searchParams }: {
+  searchParams: Promise<Record<string, string | string[] | undefined>>;
+}) {
+  await connection();
+  const { plan, quote } = await searchParams;
+  const selection = checkoutSelection(plan, quote);
+  const canBuy = isPaidCheckoutEnabled() && hasPaidLaunchStarted() &&
+    billingTargetMatches() && !shouldBlockProductionPaidCheckout();
   return (
     <Layout>
       <section className="container py-12 md:py-16">
@@ -208,10 +177,9 @@ export default function PlansPage() {
           </p>
         </header>
 
-        <div className="mt-10 grid gap-5 sm:grid-cols-2 xl:grid-cols-4">
+        <div className="mt-10 grid gap-5 lg:grid-cols-3">
           {tiers.map((tier) => {
             const Icon = tier.icon;
-
             return (
               <article
                 key={tier.name}
@@ -249,34 +217,23 @@ export default function PlansPage() {
                   </p>
 
                   <div className="mt-auto space-y-3 pt-6">
-                    {tier.checkoutPlanIds.length > 0 ? (
-                      tier.checkoutPlanIds.map((planId) => (
-                        <CheckoutButton
-                          key={planId}
-                          planId={planId}
-                          featured={tier.featured}
-                        />
-                      ))
+                    {canBuy && tier.featured ? (
+                      <CheckoutButton
+                        planId="lifetime"
+                        selectedQuote={selection?.amount}
+                        expectedAmount={checkoutPlans.lifetime.amountCents}
+                        featured
+                      />
                     ) : (
                       <Link
                         className={`block rounded-md px-4 py-3 text-center text-sm font-semibold ${
-                          tier.featured
-                            ? "copper-button"
-                            : "outline-button text-[var(--accent-text)]"
+                          tier.featured ? "copper-button" : "outline-button text-[var(--accent-text)]"
                         }`}
                         href={tier.href}
                       >
                         {tier.cta}
                       </Link>
                     )}
-                    {tier.checkoutPlanIds.length > 0 ? (
-                      <Link
-                        className="block rounded-md border border-[var(--accent-line)] px-4 py-3 text-center text-sm text-[var(--text-secondary)]"
-                        href={tier.href}
-                      >
-                        {tier.cta}
-                      </Link>
-                    ) : null}
                   </div>
                 </div>
               </article>
@@ -299,7 +256,7 @@ export default function PlansPage() {
           </div>
 
           <div className="divide-y divide-[var(--line)] border-y border-[var(--line)] lg:hidden">
-            {features.map(({ feature, free, account, pro, lifetime }) => (
+            {features.map(({ feature, free, account, lifetime }) => (
               <details key={feature} className="group py-4">
                 <summary className="flex list-none items-center justify-between gap-4 font-medium">
                   {feature}
@@ -309,7 +266,7 @@ export default function PlansPage() {
                   />
                 </summary>
                 <dl className="mt-3 grid grid-cols-2 gap-y-2 text-sm text-[var(--text-muted)]">
-                  {[free, account, pro, lifetime].map((value, index) => (
+                  {[free, account, lifetime].map((value, index) => (
                     <div key={tiers[index].name} className="contents">
                       <dt>{tiers[index].name}</dt>
                       <dd className="text-right text-[var(--text-primary)]">
@@ -329,7 +286,6 @@ export default function PlansPage() {
                     <th className="w-[31%] px-5 py-4 font-medium">Feature</th>
                     <th className="px-5 py-4 font-medium">Free</th>
                     <th className="px-5 py-4 font-medium">Free Account</th>
-                    <th className="px-5 py-4 font-medium">Pro</th>
                     <th className="px-5 py-4 font-medium">Lifetime</th>
                   </tr>
                 </thead>
@@ -347,9 +303,6 @@ export default function PlansPage() {
                       </td>
                       <td className="px-5 py-4 text-[var(--text-muted)]">
                         {row.account}
-                      </td>
-                      <td className="px-5 py-4 text-[var(--accent-text)]">
-                        {row.pro}
                       </td>
                       <td className="px-5 py-4 text-[var(--accent-text)]">
                         {row.lifetime}
@@ -375,7 +328,7 @@ export default function PlansPage() {
                 </h2>
                 <p className="mt-4 leading-7 text-[var(--text-muted)]">
                   Change your assumptions and run as many scenarios as you like,
-                  without an account or subscription.
+                  without an account or payment.
                 </p>
               </div>
             </div>
@@ -397,7 +350,7 @@ export default function PlansPage() {
                 Refunds
               </Link>
               <Link className="text-[var(--accent-text)]" href="/billing">
-                Billing readiness
+                Manage billing
               </Link>
             </div>
           </section>

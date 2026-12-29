@@ -8,6 +8,6 @@ export const DATA_SOURCE_CAVEAT =
   "Live and preset prices may be delayed, stale, incomplete, or estimated. Manual overrides remain available so you can choose the inputs you trust.";
 
 export const PAID_FEATURES_CAVEAT =
-  "The free calculator remains available without payment. Paid features are for saved scenarios, watchlists, dashboards, reports, exports, and other recurring-use tools.";
+  "The free calculator remains available without payment. Lifetime adds a full watchlist, comparisons, a dashboard and reports.";
 
 export { getSupportContactNote as SUPPORT_CONTACT_NOTE } from "./support";

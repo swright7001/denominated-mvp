@@ -1,4 +1,5 @@
 import type { BTCPriceResult } from "./btc-price";
+import { deploymentStage, isNetlifyPreview } from "./deployment";
 import { calculateScenario, formatBTC } from "./calculations";
 import {
   formatCurrency,
@@ -6,6 +7,7 @@ import {
   type CurrencyCode,
 } from "./currency";
 import { EDUCATIONAL_DISCLAIMER } from "./legal";
+import { publicSupportEmail } from "./support";
 import type { ScenarioInput } from "./types";
 
 type Env = Record<string, string | undefined>;
@@ -27,6 +29,8 @@ export type WeeklyReportEmailInput = {
 };
 
 export function getWeeklyReportEmailEnv(env: Env = process.env) {
+  // The isolated billing sandbox must never deliver to real recipients.
+  if (isNetlifyPreview(env)) return null;
   const apiKey = env.RESEND_API_KEY?.trim() ?? "";
   const from = env.DENOMINATED_EMAIL_FROM?.trim() ?? "";
   const appUrl = env.NEXT_PUBLIC_APP_URL?.trim() ?? "";
@@ -39,7 +43,7 @@ export function getWeeklyReportEmailEnv(env: Env = process.env) {
     return null;
   }
 
-  if (env.VERCEL_ENV === "production" && /@resend\.dev>?$/i.test(from)) {
+  if (deploymentStage(env) === "production" && /@resend\.dev>?$/i.test(from)) {
     return null;
   }
 
@@ -184,7 +188,9 @@ export async function sendWeeklyReportEmail({
         "Content-Type": "application/json",
         "Idempotency-Key": idempotencyKey,
       },
-      body: JSON.stringify({ from, to: [to], subject, html, text }),
+      body: JSON.stringify({
+        from, to: [to], reply_to: publicSupportEmail, subject, html, text,
+      }),
       signal: controller.signal,
     });
   } finally {

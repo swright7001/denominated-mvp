@@ -12,6 +12,14 @@ import {
   parsePlanTier,
 } from "../src/lib/entitlements";
 
+test("Lifetime includes Pro access without a recurring subscription", () => {
+  const lifetime = getPlanEntitlements("lifetime");
+  assert.match(lifetime.positioning, /pay once/i);
+  assert.doesNotMatch(lifetime.positioning, /ownership|forever/i);
+  assert.deepEqual(lifetime.features, getPlanEntitlements("pro").features);
+  assert.equal(lifetime.savedScenarioLimit, "unlimited");
+});
+
 test("account plan labels reflect durable tier and billing status", () => {
   assert.equal(getAccountPlanLabel({ planTier: "freeAccount" }), "Free Account");
   assert.equal(getAccountPlanLabel({ planTier: "pro" }), "Pro");

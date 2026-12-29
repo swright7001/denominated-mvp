@@ -8,14 +8,14 @@ import {
 } from "@/lib/legal-policy";
 
 export const metadata: Metadata = {
-  title: "Refunds and Cancellations",
-  description: "Refund and cancellation policy for Denominated.",
+  title: "Refunds",
+  description: "Refund policy for Denominated.",
   alternates: {
     canonical: "/legal/refunds",
   },
   openGraph: {
-    title: "Refunds and Cancellations | Denominated",
-    description: "Refund and cancellation policy for Denominated.",
+    title: "Refunds | Denominated",
+    description: "Refund policy for Denominated.",
     url: absoluteUrl("/legal/refunds"),
   },
 };
@@ -32,16 +32,12 @@ export default function RefundsPage() {
       body: getRefundWindowCopy(policy),
     },
     {
-      title: "Pro Subscription",
-      body: "Pro renews automatically at the interval shown during checkout until canceled. You can cancel future renewals through Billing; unless a refund or legal requirement applies, paid access continues through the end of the current billing period.",
-    },
-    {
       title: "Lifetime Access",
       body: "Lifetime is a one-time purchase that grants access to the included Lifetime feature set for as long as Denominated continues to offer that product. It is not a promise that the service or every feature will exist forever.",
     },
     {
       title: "Failed Payments",
-      body: "A failed subscription payment does not block the free calculator. Paid features may be paused or downgraded while a payment remains unresolved.",
+      body: "The free calculator stays available if payment fails. Lifetime access starts after payment is confirmed.",
     },
     {
       title: "Support",
@@ -55,11 +51,11 @@ export default function RefundsPage() {
         <div className="max-w-3xl">
           <p className="eyebrow">Billing</p>
           <h1 className="mt-3 text-4xl font-medium text-[var(--text-primary)] md:text-6xl">
-            Refunds and Cancellations
+            Refunds
           </h1>
           <p className="mt-5 text-lg leading-8 text-[var(--text-muted)]">
             {policy
-              ? `Effective ${policy.effectiveDate}. This policy explains refunds, renewals, cancellations, and Lifetime access.`
+              ? `Effective ${policy.effectiveDate}. This policy explains refunds and one-time Lifetime access.`
               : "Paid checkout remains unavailable until this refund policy and its effective date are approved and published."}
           </p>
         </div>

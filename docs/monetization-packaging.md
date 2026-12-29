@@ -10,7 +10,7 @@ reserving recurring, personalized tracking value for paid plans.
 - Free Account: Save your first scenario and see how it changes.
 - Pro: Track real-life costs over time with a personal purchasing-power
   dashboard.
-- Lifetime: Full Pro ownership forever.
+- Lifetime: Pay once for Pro access. No recurring fee.
 
 Denominated should not feel like a trading app, a price panic tool, or financial
 advice. Paid value is based on tracking real-life costs over time, not blocking
@@ -95,8 +95,8 @@ Lifetime users should be treated as Pro-entitled everywhere in the app.
 
 ## Lifetime Packaging
 
-Lifetime includes everything in Pro forever. It should be positioned as
-founder/early-supporter ownership, not as a speculative investment product.
+Lifetime includes everything in Pro for as long as Denominated offers the
+product. Describe access, not ownership or an investment.
 Lifetime also includes early access to new calculators and future premium tools
 unless a later launch explicitly excludes a specific tool.
 

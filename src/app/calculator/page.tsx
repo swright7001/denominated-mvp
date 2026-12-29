@@ -69,7 +69,7 @@ export default async function CalculatorPage({
   const { input, shared, custom } = scenarioEntry(await searchParams);
   const realAccountsEnabled = isClerkConfigured() && isConvexConfigured();
   const isSignedIn = realAccountsEnabled
-    ? Boolean((await auth()).userId)
+    ? await auth().then(session => Boolean(session.userId)).catch(() => false)
     : false;
 
   return (

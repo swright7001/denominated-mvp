@@ -72,9 +72,9 @@ cached for six hours and treated as stale after 48 hours.
 
 ## Production Notes
 
-- Vercel Git Integration is connected to `swright7001/denominated-mvp`.
-- Production deploys are triggered from `main`.
-- Web Analytics and Speed Insights components are mounted in the root layout.
+- Verify deployment settings before merging. Keep the free site unchanged while
+  validating the [standalone Netlify test site](docs/paid-production-launch-gate.md#netlify-release).
+- Web Analytics and Speed Insights are mounted only on Vercel.
 - Analytics data appears in Vercel when the project-level analytics features are enabled.
 - Baseline security headers are configured in `next.config.ts`.
 - SEO metadata, Open Graph metadata, `robots.txt`, and `sitemap.xml` are configured for the current production URL.

@@ -5,6 +5,7 @@ import { useMutation, useQuery } from "convex/react";
 import Link from "next/link";
 import { useMemo, useState, useSyncExternalStore } from "react";
 import { ArrowRight, BookmarkPlus, Pencil, RotateCcw, Trash2 } from "lucide-react";
+import { GoalComparison } from "./GoalComparison";
 import { AccountStorageBoundary } from "./AccountStorageBoundary";
 import { api } from "../../convex/_generated/api";
 import type { Doc, Id } from "../../convex/_generated/dataModel";
@@ -115,6 +116,7 @@ function LocalWatchlistExperience() {
         <WatchlistEmptyState />
       ) : (
         <div className="space-y-5">
+          {hasProAccess && <GoalComparison goals={savedScenarios} prices={btcPrices} />}
           <div className="grid gap-5 lg:grid-cols-2">
             {visibleSavedScenarios.map((savedScenario) => (
               <WatchlistCard
@@ -217,6 +219,7 @@ function SignedInAccountWatchlistExperience() {
         <WatchlistEmptyState />
       ) : (
         <div className="space-y-5">
+          {hasProAccess && <GoalComparison goals={savedScenarios} prices={btcPrices} />}
           <div className="grid gap-5 lg:grid-cols-2">
             {visibleSavedScenarios.map((savedScenario) => (
               <WatchlistCard

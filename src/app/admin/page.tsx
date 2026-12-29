@@ -2,7 +2,7 @@ import { notFound } from "next/navigation";
 import { Layout } from "@/components/Layout";
 import { OwnerActivity } from "@/components/OwnerActivity";
 import { ownerSession } from "@/lib/owner";
-import { siteConfig } from "@/lib/site";
+import { activityTarget } from "@/lib/activity-target";
 import { headers } from "next/headers";
 
 export const metadata = {
@@ -12,7 +12,9 @@ export const metadata = {
 export const dynamic = "force-dynamic";
 
 export default async function AdminPage() {
-  if ((await headers()).get("host") !== new URL(siteConfig.url).host || !(await ownerSession())) notFound();
+  const appUrl = process.env.NEXT_PUBLIC_APP_URL;
+  if (!appUrl || !activityTarget(appUrl) || (await headers()).get("host") !== new URL(appUrl).host ||
+      !(await ownerSession())) notFound();
   return (
     <Layout>
       <section className="container py-10">

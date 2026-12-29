@@ -210,7 +210,7 @@ function SignedInAccountExperience({ email }: { email: string }) {
             </h2>
             <p className="mt-2 text-sm leading-6 text-[var(--text-muted)]">
               {plan?.positioning ?? "Activate storage to save your first scenario."}
-              {plan?.savedScenarioLimit === "unlimited" && " Unlimited saved scenarios."}
+              {plan?.savedScenarioLimit === "unlimited" && " Unlimited saves. Your watchlist shows the latest 100."}
             </p>
           </div>
         </div>

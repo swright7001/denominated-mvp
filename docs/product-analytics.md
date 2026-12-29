@@ -7,15 +7,16 @@ navigation link. Both Next and the Convex read function verify the owner;
 Convex additionally checks the signed token issuer. Missing roles or credentials
 never grant access. The API response is private and not cacheable.
 
-1. The free site uses a separate activity-only Convex project: `denominated-activity`.
+1. Production uses a separate activity-only Convex project: `denominated-activity`.
    From `activity-runtime/`, check `CONVEX_DEPLOYMENT=prod:quirky-pony-428 ../node_modules/.bin/convex deployments`,
    the production Clerk issuer and the same Convex JWT template used for goals.
    Run `CONVEX_DEPLOYMENT=prod:quirky-pony-428 ../node_modules/.bin/convex deploy --dry-run`
    before deploying without that flag. Never deploy this schema to the accounts
    project. Production reads and writes require the exact host environment,
-   app URL and issuer in `src/lib/activity-target.ts`. Preview is off.
-   At host migration keep the same activity project, explicitly bind the new
-   production context and re-test isolation before turning on collection.
+   app URL and issuer in `src/lib/activity-target.ts`. The isolated QA site
+   can use its own test account backend, never production. At host migration
+   retain the same activity project. Configure the verified owner again and
+   rotate the writer key during the handover; do not copy a QA key to production.
 2. On both servers (Next and its matching Convex environment), set
    `DENOMINATED_ADMIN_USER_ID` to the exact Clerk user ID, not an email, and
    `DENOMINATED_ACTIVITY_WRITE_SECRET` to a separate random 32-byte secret.
