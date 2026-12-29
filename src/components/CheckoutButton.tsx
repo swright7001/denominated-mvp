@@ -3,11 +3,11 @@
 import Link from "next/link";
 import { useState } from "react";
 import { CreditCard, Loader2 } from "lucide-react";
-import { checkoutAuthPath, formatPlanPrice, getCheckoutPlan, type CheckoutPlanId } from "@/lib/checkout";
+import { checkoutAuthPath, formatPlanPrice, getCheckoutPlan } from "@/lib/checkout";
 import { trackProductEvent } from "@/lib/product-analytics";
 
 type CheckoutButtonProps = {
-  planId: CheckoutPlanId;
+  planId: "lifetime";
   expectedAmount: number;
   selectedQuote?: number;
   featured?: boolean;
@@ -23,7 +23,6 @@ export function CheckoutButton({
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<{ code?: string; message: string } | null>(null);
   const authLink = (action: "sign-in" | "sign-up") => checkoutAuthPath(action, planId, expectedAmount);
-  const cadence = planId === "proMonthly" ? "per month" : planId === "proAnnual" ? "per year" : "once";
 
   async function startCheckout() {
     trackProductEvent({ event: "checkout_started", plan: planId });
@@ -63,7 +62,7 @@ export function CheckoutButton({
       {selectedQuote !== undefined && (
         <p className="mb-2 text-sm leading-6 text-[var(--accent-text)]">
           {selectedQuote !== expectedAmount ? "The price has changed. Review before continuing." : "Your selection:"}
-          {" "}{plan.shortLabel}, {formatPlanPrice(expectedAmount)} {cadence}.
+          {" "}{plan.shortLabel}, {formatPlanPrice(expectedAmount)} once.
         </p>
       )}
       <button

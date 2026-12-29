@@ -13,14 +13,13 @@ import {
   getMissingAuthenticatedCheckoutEnvVars,
   getStripeTaxCheckoutConfig,
   isPaidCheckoutEnabled,
-  lifetimeOffer,
+  hasPaidLaunchStarted,
   matchCheckoutSession,
   matchesCheckoutPrice,
   paidCheckoutEnabledEnvVar,
   parseCheckoutPlanId,
   verifiedCheckoutEmail,
 } from "@/lib/checkout";
-import { verifiedFoundingDiscount } from "@/lib/stripe-offer";
 import { needsRenewalReview } from "@/lib/stripe-renewal";
 import {
   getMissingPaidLaunchEnvVars,
@@ -62,7 +61,7 @@ export async function POST(request: Request) {
   } | null;
   const planId = parseCheckoutPlanId(payload?.planId);
 
-  if (!planId) {
+  if (planId !== "lifetime") {
     return NextResponse.json(
       { error: "Choose a valid Denominated plan." },
       { status: 400 },
@@ -70,10 +69,8 @@ export async function POST(request: Request) {
   }
 
   const plan = getCheckoutPlan(planId);
-  const offer = lifetimeOffer();
-  const lifetime = plan.mode === "payment";
-  const amount = lifetime ? offer.amount : plan.amountCents;
-  if (lifetime && !offer.available) {
+  const amount = plan.amountCents;
+  if (!hasPaidLaunchStarted()) {
     return NextResponse.json({ error: "Lifetime is not available yet." }, { status: 503 });
   }
   if (payload?.expectedAmount !== amount) {
@@ -173,6 +170,11 @@ export async function POST(request: Request) {
     );
   }
   // A portal update may have arrived before the corresponding webhook.
+  const needsSubscriptionCheck = account.planTier === "pro" ||
+    account.subscriptionStatus === "active" || account.subscriptionStatus === "trialing";
+  if (needsSubscriptionCheck && (!account.stripeCustomerId || !account.stripeSubscriptionId)) {
+    return accountLookupFailure();
+  }
   if (account.stripeCustomerId) {
     const subscriptions = await stripe.subscriptions.list({
       customer: account.stripeCustomerId, status: "all", limit: 100,
@@ -182,28 +184,22 @@ export async function POST(request: Request) {
       sub.status !== "canceled" && sub.status !== "incomplete_expired" &&
       sub.items.data.some(({ price }) =>
         [process.env.STRIPE_PRO_MONTHLY_PRICE_ID, process.env.STRIPE_PRO_ANNUAL_PRICE_ID].includes(price.id)));
-    if (lifetime && current.some(needsRenewalReview)) {
+    if (current.some(needsRenewalReview)) {
       return NextResponse.json({
         code: "SUBSCRIPTION_CHANGE_PENDING",
         error: "Your Pro subscription has a pause or pending change. Review it in billing before switching to Lifetime.",
       }, { status: 409 });
     }
-    if (current.length && (!lifetime || current.length > 1 ||
+    if ((needsSubscriptionCheck && !current.length) ||
+        (current.length && (current.length > 1 ||
         current[0].id !== account.stripeSubscriptionId ||
         !["active", "trialing"].includes(current[0].status) ||
-        current[0].items.data.length !== 1 || current[0].items.data[0].quantity !== 1)) {
+        current[0].items.data.length !== 1 || current[0].items.data[0].quantity !== 1))) {
       return NextResponse.json({
         error: "Review your existing subscription in billing before starting another checkout.",
       }, { status: 409 });
     }
   }
-  const discount = lifetime && offer.ends
-    ? await verifiedFoundingDiscount(stripe, price, offer.ends).catch(() => null)
-    : null;
-  if (lifetime && offer.ends && !discount) {
-    return NextResponse.json({ error: "The launch offer is temporarily unavailable. No payment was started." }, { status: 503 });
-  }
-
   const reservation = await fetchMutation(api.billing.reserveCheckout, {
     syncSecret, accountId: account._id, customerId: account.stripeCustomerId,
     subscriptionId: account.stripeSubscriptionId, planId, priceId, amount,
@@ -219,8 +215,7 @@ export async function POST(request: Request) {
     ...denominatedCheckout,
     expires_at: reservation.expiresAt,
     adaptive_pricing: { enabled: false },
-    ...(discount ? { discounts: [discount] } : {}),
-    mode: plan.mode,
+    mode: "payment",
     integration_identifier: "denominated_checkout_pvnbhqkr",
     ...getCheckoutCustomer(plan, accountEmail, account.stripeCustomerId),
     line_items: [{ price: priceId, quantity: 1 }],

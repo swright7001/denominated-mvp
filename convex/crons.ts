@@ -9,4 +9,5 @@ crons.cron(
   internal.weeklyReports.enqueue,
   {},
 );
+crons.interval("expire site activity", { minutes: 5 }, internal.activity.expire, {});
 export default crons;

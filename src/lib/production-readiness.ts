@@ -1,4 +1,4 @@
-import { checkoutPlans, paidLaunchWindow } from "./checkout";
+import { checkoutPlans, hasPaidLaunchStarted } from "./checkout";
 import { billingPortalConfiguration } from "./billing";
 import { previewTargetErrors } from "./convex";
 import { deploymentStage, isNetlifyPreview } from "./deployment";
@@ -62,8 +62,6 @@ const requiredLaunchEnvGroups = [
     label: "Stripe checkout",
     envVars: [
       "STRIPE_SECRET_KEY",
-      "STRIPE_PRO_MONTHLY_PRICE_ID",
-      "STRIPE_PRO_ANNUAL_PRICE_ID",
       "STRIPE_LIFETIME_PRICE_ID",
     ],
     details:
@@ -183,12 +181,6 @@ const paidPreviewVerificationChecks = [
       "Stripe test-mode webhooks must reach the Preview /api/webhooks/stripe endpoint and persist billing snapshots.",
   },
   {
-    id: "preview-pro-checkout",
-    label: "Pro checkout tested in Stripe test mode",
-    details:
-      "Monthly or annual Pro checkout must grant Pro access from persisted Convex billing state.",
-  },
-  {
     id: "preview-lifetime-checkout",
     label: "Lifetime checkout tested in Stripe test mode",
     details:
@@ -271,10 +263,8 @@ function isValidProductionProviderValue(key: string, value: string, env: Env) {
       return value.replace(/\/$/, "") === siteConfig.url;
     case "STRIPE_SECRET_KEY":
       return value.startsWith("sk_live_");
-    case "STRIPE_PRO_MONTHLY_PRICE_ID":
-    case "STRIPE_PRO_ANNUAL_PRICE_ID":
     case "STRIPE_LIFETIME_PRICE_ID":
-      return value.startsWith("price_") && Object.values(checkoutPlans)
+      return value.startsWith("price_") && value !== env.STRIPE_LEGACY_LIFETIME_PRICE_ID && Object.values(checkoutPlans)
         .every(({ priceEnvVar }) => priceEnvVar === key || env[priceEnvVar]?.trim() !== value);
     case "STRIPE_WEBHOOK_SECRET":
       return value.startsWith("whsec_");
@@ -371,16 +361,11 @@ function getPaidLaunchDecisionChecks(env: Env): ReadinessCheck[] {
 }
 
 function launchWindowCheck(env: Env, now: number): ReadinessCheck {
-  const window = paidLaunchWindow(env, now);
-  const missingEnvVars: string[] = [];
-  if (!window) missingEnvVars.push("DENOMINATED_PAID_LAUNCH_AT");
-  if (window?.ends && !/^promo_[a-zA-Z0-9]+$/.test(env.STRIPE_FOUNDING_PROMOTION_CODE_ID ?? "")) {
-    missingEnvVars.push("STRIPE_FOUNDING_PROMOTION_CODE_ID");
-  }
+  const missingEnvVars = hasPaidLaunchStarted(env, now) ? [] : ["DENOMINATED_PAID_LAUNCH_AT"];
   return {
     id: "paid-opening",
     label: "Paid launch window",
-    details: "All plans wait for the scheduled opening. Lifetime requires FOUNDING30 during launch week.",
+    details: "Lifetime checkout waits for the scheduled opening.",
     status: missingEnvVars.length ? "missing" : "ready",
     missingEnvVars,
   };

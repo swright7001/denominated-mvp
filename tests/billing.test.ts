@@ -87,7 +87,7 @@ test("billing persistence requires Convex, the price allowlist and sync secret",
       STRIPE_SECRET_KEY: "sk_test_123",
       STRIPE_WEBHOOK_SECRET: "whsec_123",
     }),
-    ["NEXT_PUBLIC_CONVEX_URL", "DENOMINATED_STRIPE_WEBHOOK_SYNC_SECRET", ...Object.keys(prices)],
+    ["NEXT_PUBLIC_CONVEX_URL", "DENOMINATED_STRIPE_WEBHOOK_SYNC_SECRET", "STRIPE_LIFETIME_PRICE_ID"],
   );
   assert.deepEqual(
     getMissingBillingPersistenceEnvVars({
@@ -292,9 +292,9 @@ test("only a paid matching Lifetime checkout or delayed success grants access", 
     type,
     data: { object: {
       id: "cs_once", customer: "cus_once", mode: "payment", payment_status: "paid",
-      currency: "usd", amount_subtotal: 8900, total_details: { amount_discount: 3000 },
+      currency: "usd", amount_subtotal: 500, total_details: { amount_discount: 0 },
       client_reference_id: null,
-      metadata: checkoutMetadata(checkoutPlans.lifetime, "owner", "r2", "price_lifetime", 5900),
+      metadata: checkoutMetadata(checkoutPlans.lifetime, "owner", "r2", "price_lifetime", 500),
       ...overrides,
     } },
   } as never);
@@ -311,8 +311,16 @@ test("only a paid matching Lifetime checkout or delayed success grants access", 
     }
     await assert.rejects(resolveStripeBillingSnapshot(event(type), stripeFixture(), prices), /line item mismatch/);
     await assert.rejects(resolveStripeBillingSnapshot(event(type, {
-      total_details: { amount_discount: 0 },
+      total_details: { amount_discount: 100 },
     }), stripe, prices), /amount mismatch/);
+    const previous = event(type, {
+      amount_subtotal: 8900, total_details: { amount_discount: 3000 },
+      metadata: checkoutMetadata(checkoutPlans.lifetime, "owner", "r2", "price_previous", 5900),
+    });
+    assert.equal(await resolveStripeBillingSnapshot(previous, stripe, prices), null);
+    assert.equal((await resolveStripeBillingSnapshot(previous, stripeFixture("active", "price_previous"), {
+      ...prices, STRIPE_LEGACY_LIFETIME_PRICE_ID: "price_previous",
+    }))?.planTier, "lifetime");
     assert.equal(await resolveStripeBillingSnapshot(event(type), stripe, {}), null);
   }
   assert.equal(await resolveStripeBillingSnapshot(event("checkout.session.async_payment_failed"), stripe, prices), null);

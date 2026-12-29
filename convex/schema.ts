@@ -51,6 +51,19 @@ export const subscriptionStatusValidator = v.union(
 );
 
 export default defineSchema({
+  activityPresence: defineTable({
+    browser: v.string(),
+    seen: v.number(),
+  }).index("by_browser", ["browser"]).index("by_seen", ["seen"]),
+
+  activityDays: defineTable({
+    day: v.number(),
+    calculations: v.number(),
+    opens: v.number(),
+    copies: v.number(),
+    presets: v.record(v.string(), v.number()),
+  }).index("by_day", ["day"]),
+
   accounts: defineTable({
     ownerTokenIdentifier: v.string(),
     email: v.optional(v.string()),

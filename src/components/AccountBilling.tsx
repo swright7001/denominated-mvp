@@ -7,7 +7,7 @@ type AccountBillingState = Pick<BillingSnapshot, "subscriptionStatus" | "stripeC
   planTier: NonNullable<BillingSnapshot["planTier"]>;
 };
 
-const lifetimeAccess = "Lifetime includes Pro access for as long as Denominated offers the product.";
+const lifetimeAccess = "Lifetime gives you full access for as long as Denominated offers the product. No renewal is needed.";
 
 export function AccountBilling({ account, showFree = false }: {
   account: AccountBillingState;
@@ -19,7 +19,7 @@ export function AccountBilling({ account, showFree = false }: {
     if (!showFree) return null;
     return (
       <>
-        <p className="mt-4">No active subscription on this account.</p>
+        <p className="mt-4">This account is on the free plan.</p>
         {account.stripeCustomerId ? <BillingPortalButton /> : null}
       </>
     );

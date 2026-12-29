@@ -1,20 +1,63 @@
 # Product analytics
 
-Denominated uses Vercel Web Analytics for privacy-oriented aggregate pageviews
-and Vercel Runtime Logs for a small fixed set of custom funnel events. This
-works on the current Hobby deployment without adding a third-party analytics
-vendor, cookies, user profiles, or session replay.
+## Owner view (DEN-152)
+
+Sign in with the configured Clerk owner and open `/admin`. There is no customer
+navigation link. Both Next and the Convex read function verify the owner;
+Convex additionally checks the signed token issuer. Missing roles or credentials
+never grant access. The API response is private and not cacheable.
+
+1. In an isolated environment configure Clerk, the Convex JWT template and
+   trusted issuer as for saved goals. Deploy the matching Convex functions,
+   schema, indexes and cleanup schedule before enabling the client.
+2. On both servers (Next and its matching Convex environment), set
+   `DENOMINATED_ADMIN_USER_ID` to the exact Clerk user ID, not an email, and
+   `DENOMINATED_ACTIVITY_WRITE_SECRET` to a separate random 32-byte secret.
+   Never reuse the Stripe sync secret or expose these through public variables.
+3. Set `NEXT_PUBLIC_ACTIVITY_ENABLED=true` at build time and rebuild the site.
+   The default is off. Never mix test and production environments.
+4. Verify anonymous and non-owner requests fail for both routes. As a visitor,
+   open Rent, calculate and copy a result. As owner, confirm the metrics change
+   on the next visible refresh (30 seconds). Verify a custom run increments only
+   total runs. If counters stay flat, check server warnings and matching secrets.
+5. To stop collection, remove the write key on both servers, unset the flag,
+   rebuild and leave cleanup running. Rotate the owner ID on both sides to
+   revoke access. No change to the public calculator is required.
+
+### Reading the numbers
+
+- Active browsers are an estimate, not accounts or unique people. Visible
+  activity sends at most one pulse per minute across tabs, except for races.
+  The random local storage key is not reused after five minutes idle. The
+  server excludes expired presence immediately, then purges every five minutes.
+  Counts above 1,000 display as 1,000+. No visitor key is attached to a run.
+- Daily event counters cover the current UTC day (partial) and 29 prior
+  days, with no historical backfill. The owner can select 7 or 30 days.
+  Missing days mean no recorded runs, not necessarily no traffic. Repeated,
+  synthetic or blocked requests and service failures can skew totals. Public
+  analytics are not suitable for billing or fraud detection. Review host
+  traffic limits and Convex usage before enabling.
+- The top five examples use public catalog slugs on explicit calculator runs
+  only. Custom, shared, renamed and implicit default runs get no item label.
+  Result copies count copy actions, not published shares. Newsletter text is
+  generated locally and never sent. It requires five runs in total, and lists
+  up to three examples with at least five runs each. This is a frequency
+  threshold, not proof of distinct people or purchases.
+- Do Not Track and Global Privacy Control suppress first-party events. Optional
+  hosting analytics and hosting logs are separate. No cookies or replay are
+  added by these counters.
 
 ## Event contract
 
 | Event              | Allowed property                   | Purpose                          |
 | ------------------ | ---------------------------------- | -------------------------------- |
-| `calculator_used`  | `source`: `direct`, `shared`       | Calculator adoption              |
+| `calculator_used`  | `source`: `direct`, `shared`; optional direct catalog slug | Calculator adoption              |
 | `preset_opened`    | `surface`: `home`, `examples`      | Preset discovery                 |
 | `result_copied`    | `format`: `tweet`, `scenario_link` | Sharing behavior                 |
 | `cta_clicked`      | fixed CTA identifier               | Navigation and conversion intent |
 | `checkout_started` | `plan`: fixed plan identifier      | Paid Preview funnel intent       |
 
+Presence accepts only a random UUIDv4 in a separate event and is not logged.
 The API accepts only those enumerated fields, rejects cross-origin requests,
 and limits event bodies to 256 bytes. Unknown fields are discarded. Events do
 not include scenario or item names, prices, assumptions, email addresses,
@@ -23,10 +66,10 @@ free-form text. Denominated does not implement session replay.
 
 Vercel may process request-level infrastructure metadata under the Vercel
 service configuration. The product event itself intentionally contains no
-account or scenario identifier and cannot be used to reconstruct an
+account or private scenario identifier and cannot be used to reconstruct an
 individual's calculator activity.
 
-## Dashboard and queries
+## Existing Vercel logs
 
 Use Vercel Web Analytics for pageview and route adoption. Use Vercel Runtime
 Logs for custom events:

@@ -22,7 +22,7 @@ import {
 } from "../src/lib/checkout";
 
 test("sign-in and signup carry the original plan and quote without initiating payment", () => {
-  for (const [id, amount] of [["proMonthly", 299], ["proAnnual", 2900], ["lifetime", 5900], ["lifetime", 8900]] as const) {
+  for (const [id, amount] of [["lifetime", 500], ["lifetime", 5900], ["lifetime", 8900]] as const) {
     for (const action of ["sign-in", "sign-up"] as const) {
       const auth = new URL(checkoutAuthPath(action, id, amount), "https://getdenominated.com");
       assert.equal(auth.pathname, "/" + action);
@@ -37,7 +37,7 @@ test("sign-in and signup carry the original plan and quote without initiating pa
 
 test("untrusted redirects, duplicate values and made-up discounts cannot select a checkout", () => {
   for (const input of [
-    ["//example.com", "299"], ["proAnnual", "299"], ["lifetime", "1"],
+    ["proMonthly", "299"], ["proAnnual", "2900"], ["//example.com", "299"], ["proAnnual", "299"], ["lifetime", "1"],
     ["proMonthly", ["299"]], [["proMonthly"], "299"], ["lifetime", "5900&redirect_url=//other.test"],
   ]) {
     assert.equal(checkoutSelection(input[0], input[1]), null);
@@ -204,7 +204,7 @@ test("Stripe live and test keys cannot be interchanged", () => {
 
 test("only active, correctly priced single-unit plans in the right environment can be sold", () => {
   for (const [id, amount, interval] of [
-    ["proMonthly", 299, "month"], ["proAnnual", 2900, "year"], ["lifetime", 8900, null],
+    ["proMonthly", 299, "month"], ["proAnnual", 2900, "year"], ["lifetime", 500, null],
   ] as const) {
     const plan = getCheckoutPlan(id);
     const env = { [plan.priceEnvVar]: "price_expected" };

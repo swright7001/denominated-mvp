@@ -14,7 +14,7 @@ type ProUpgradePromptProps = {
 };
 
 export function ProUpgradePrompt({
-  eyebrow = "Pro preview",
+  eyebrow = "Lifetime",
   title,
   body,
   features = [],

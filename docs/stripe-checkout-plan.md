@@ -1,5 +1,10 @@
 # Denominated Stripe Checkout Plan
 
+> Historical design. DEN-151 replaces new subscription sales and introductory
+> pricing with $5 USD Lifetime only. For current setup and release criteria use
+> the [QA runbook](paid-v2-preview-runbook.md) and [launch gate](paid-production-launch-gate.md).
+> Subscription references below describe legacy handling, not new offers.
+
 This is the implementation plan for `DEN-84`. It defines how Denominated should
 support Pro subscriptions and Lifetime purchases while keeping the calculator
 free.

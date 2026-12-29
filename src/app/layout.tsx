@@ -3,6 +3,7 @@ import { ClerkProvider } from "@clerk/nextjs";
 import localFont from "next/font/local";
 import { Analytics } from "@vercel/analytics/next";
 import { SpeedInsights } from "@vercel/speed-insights/next";
+import { Presence } from "@/components/Presence";
 import { ConvexClientProvider } from "@/components/ConvexClientProvider";
 import { isClerkConfigured, signInPath, signUpPath } from "@/lib/auth";
 import { isConvexConfigured } from "@/lib/convex";
@@ -94,6 +95,7 @@ export default function RootLayout({
       </head>
       <body className="min-h-full flex flex-col">
         {page}
+        {process.env.NEXT_PUBLIC_ACTIVITY_ENABLED === "true" && <Presence />}
         {process.env.VERCEL_ENV && <Analytics />}
         {process.env.VERCEL_ENV && <SpeedInsights />}
       </body>

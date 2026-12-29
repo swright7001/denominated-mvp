@@ -1,68 +1,40 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import type Stripe from "stripe";
-import { checkoutPlans, formatPlanPrice, lifetimeOffer } from "../src/lib/checkout";
-import { verifiedFoundingDiscount } from "../src/lib/stripe-offer";
+import { checkoutPlans, formatPlanPrice, hasPaidLaunchStarted } from "../src/lib/checkout";
 import { needsRenewalReview, stopLifetimeRenewal } from "../src/lib/stripe-renewal";
 import { POST } from "../src/app/api/checkout/stripe/route";
 
 const launch = "2026-12-12T16:00:00Z";
 const start = Date.parse(launch);
-const end = start + 7 * 86_400_000;
-const env = { DENOMINATED_PAID_LAUNCH_AT: launch, DENOMINATED_ENABLE_PAID_CHECKOUT: "true" };
-
-test("one seven-day launch window, no clock from build time or missing configuration", () => {
-  assert.deepEqual(Object.values(checkoutPlans).map(p => formatPlanPrice(p.amountCents)), ["$2.99", "$29", "$89"]);
+test("one $5 price before and after the old launch window, strict opening time", () => {
+  assert.equal(formatPlanPrice(checkoutPlans.lifetime.amountCents), "$5");
   for (const date of ["", "2026-02-30T00:00:00Z", "2026-12-12", "nonsense"]) {
-    assert.equal(lifetimeOffer({ ...env, DENOMINATED_PAID_LAUNCH_AT: date }, start).available, false);
+    assert.equal(hasPaidLaunchStarted({ DENOMINATED_PAID_LAUNCH_AT: date }, start), false);
   }
-  assert.equal(lifetimeOffer({ ...env, DENOMINATED_ENABLE_PAID_CHECKOUT: "false" }, start).available, false);
-  assert.equal(lifetimeOffer(env, start - 1).available, false);
-  for (const now of [start, end - 1]) {
-    assert.deepEqual(lifetimeOffer(env, now), { available: true, amount: 5900, ends: end });
+  for (const offset of [-1, 0, 7 * 86_400_000]) {
+    assert.equal(hasPaidLaunchStarted({ DENOMINATED_PAID_LAUNCH_AT: launch }, start + offset), offset >= 0);
   }
-  assert.deepEqual(lifetimeOffer(env, end), { available: true, amount: 8900, ends: null });
 });
 
-test("a stale $59 quote never opens a full-price checkout", async () => {
+test("retired plans and stale quotes cannot open Stripe, even when enabled", async () => {
   const previous = process.env;
   try {
-    process.env = { ...previous, ...env, VERCEL_ENV: "preview", DENOMINATED_PAID_LAUNCH_AT: "2020-01-01T00:00:00Z" };
-    const response = await POST(new Request("https://qa.example.test/api/checkout/stripe", {
-      method: "POST", body: JSON.stringify({ planId: "lifetime", expectedAmount: 5900 }),
-    }));
-    assert.equal(response.status, 409);
-    assert.equal((await response.json()).code, "REFRESH_PRICE");
+    process.env = { ...previous, DENOMINATED_ENABLE_PAID_CHECKOUT: "true", VERCEL_ENV: "preview",
+      DENOMINATED_PAID_LAUNCH_AT: "2020-01-01T00:00:00Z", STRIPE_FOUNDING_PROMOTION_CODE_ID: "promo_old" };
+    for (const [planId, expectedAmount, status] of [
+      ["proMonthly", 299, 400], ["proAnnual", 2900, 400], ["lifetime", 5900, 409],
+      ["lifetime", 8900, 409], ["lifetime", 0, 409],
+    ]) {
+      const response = await POST(new Request("https://qa.example.test/api/checkout/stripe", {
+        method: "POST", body: JSON.stringify({ planId, expectedAmount }),
+      }));
+      assert.equal(response.status, status);
+      if (status === 409) assert.equal((await response.json()).code, "REFRESH_PRICE");
+    }
   } finally {
     process.env = previous;
   }
-});
-
-test("only the specified one-time Lifetime coupon is applied to the matching product", async () => {
-  const promo = {
-    id: "promo_test", active: true, code: "FOUNDING30", livemode: false,
-    expires_at: end / 1000, promotion: { coupon: "co_test" }, restrictions: {},
-  };
-  const coupon = {
-    valid: true, duration: "once", livemode: false, currency: "usd",
-    amount_off: 3000, applies_to: { products: ["prod_lifetime"] },
-  };
-  const price = {
-    unit_amount: 8900, type: "one_time", currency: "usd", livemode: false, product: "prod_lifetime",
-  } as Stripe.Price;
-  const check = (p = {}, c = {}, target = price) => verifiedFoundingDiscount({
-    promotionCodes: { retrieve: async () => ({ ...promo, ...p }) },
-    coupons: { retrieve: async () => ({ ...coupon, ...c }) },
-  } as unknown as Stripe, target, end, "promo_test");
-  assert.deepEqual(await check(), { promotion_code: "promo_test" });
-  for (const change of [{ active: false }, { expires_at: null }, { code: "OTHER" }, { customer: "other" }, { livemode: true }]) {
-    assert.equal(await check(change), null);
-  }
-  for (const change of [{ amount_off: 2000 }, { valid: false }, { currency: "eur" }, { applies_to: null },
-    { applies_to: { products: ["prod_lifetime", "prod_pro"] } }]) {
-    assert.equal(await check({}, change), null);
-  }
-  assert.equal(await check({}, {}, { ...price, type: "recurring" }), null);
 });
 
 test("an upcoming Portal pause blocks Lifetime even while Pro is still active", () => {

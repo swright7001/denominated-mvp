@@ -1,0 +1,49 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import { activityReport, dayMs } from "../src/lib/activity";
+import { buildProductAnalyticsEvent } from "../src/lib/product-analytics";
+import { POST } from "../src/app/api/analytics/event/route";
+
+const generatedAt = Date.parse("2026-01-28T00:00:00Z");
+const day = generatedAt / dayMs;
+const row = { day, calculations: 6, copies: 1, opens: 3, presets: { rent: 3, "private-input": 2 } };
+const empty = { generatedAt, active: 0, capped: false, days: [] };
+
+test("UTC periods, thresholds and newsletter include only known selected examples", () => {
+  const data = { ...empty, days: [row, { ...row, day: day - 6 }, { ...row, day: day - 7 },
+    { ...row, day: day - 30 }] };
+  const week = activityReport(data, 7);
+  assert.deepEqual(week.totals, { calculations: 12, opens: 6, copies: 2 });
+  assert.equal(week.daily.length, 7);
+  assert.equal(week.daily[1].calculations, 0);
+  assert.equal(week.other, 6);
+  assert.deepEqual(week.ranking, [{ name: "Rent", count: 6 }]);
+  assert.match(week.newsletter, /Rent: 6 runs/);
+  assert.doesNotMatch(week.newsletter, /private-input/);
+  assert.equal(activityReport(data, 30).totals.calculations, 18);
+  assert.doesNotMatch(activityReport({ ...empty, days: [row] }, 7).newsletter, /Rent/);
+  assert.equal(activityReport(empty, 7).newsletter, "");
+});
+
+test("only allowlisted direct calculator slugs survive analytics validation", () => {
+  const input = { event: "calculator_used", source: "direct", preset: "rent",
+    email: "personal", id: "account", price: 900, itemName: "name" };
+  assert.deepEqual(buildProductAnalyticsEvent(input), {
+    event: input.event, source: input.source, version: 1, preset: "rent",
+  });
+  for (const fields of [{ source: "shared" }, { preset: "private" }, { preset: "constructor" }]) {
+    const event = buildProductAnalyticsEvent({ ...input, ...fields });
+    assert.ok(event && !("preset" in event));
+  }
+});
+
+test("presence rejects bad origins, oversized input and free-form IDs", async () => {
+  const url = "https://example.test";
+  async function post(id: string, origin = url) {
+    return (await POST(new Request(url, { method: "POST", headers: { origin },
+      body: JSON.stringify({ event: "presence", id }) }))).status;
+  }
+  assert.equal(await post("person@example.test"), 400);
+  assert.equal(await post("x".repeat(300)), 413);
+  assert.equal(await post("test", "https://other.test"), 403);
+});

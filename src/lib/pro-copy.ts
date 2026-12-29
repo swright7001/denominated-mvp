@@ -37,11 +37,11 @@ export const proConversionCopy: Record<
   },
   saveLimitReached: {
     eyebrow: "Watchlist limit",
-    title: "Your free saved scenario is working. Pro is for tracking more.",
-    body: "Free accounts can save one scenario. Pro and Lifetime are for people who want a full watchlist of real-life costs and goals.",
+    title: "Keep your first goal and add another.",
+    body: "Your first saved scenario stays free. A single Lifetime purchase unlocks a full watchlist and side-by-side comparisons.",
     features: [
-      "Unlimited saved scenarios",
-      "See how saved goals change as BTC moves",
+      "Save multiple goals, view the latest 100",
+      "Compare goals at a Bitcoin price you choose",
       "Keep a personal purchasing-power dashboard",
       "Receive weekly cost-of-life reports",
     ],
@@ -52,7 +52,7 @@ export const proConversionCopy: Record<
   dailySnapshot: {
     eyebrow: "Daily snapshot",
     title: "See how your saved goals changed today.",
-    body: "Pro turns saved scenarios into a daily purchasing-power snapshot so you can revisit the same costs without rebuilding the math each time.",
+    body: "Lifetime turns saved scenarios into a daily purchasing-power snapshot so you can revisit the same costs without rebuilding the math each time.",
     features: [
       "Daily purchasing-power snapshot",
       "BTC movement impact across saved scenarios",
@@ -66,7 +66,7 @@ export const proConversionCopy: Record<
   weeklyReport: {
     eyebrow: "Weekly report",
     title: "Get a weekly cost-of-life view.",
-    body: "Pro packages saved scenarios and popular examples into a readable report about purchasing power over time.",
+    body: "Lifetime brings saved scenarios and popular examples together in a readable report about purchasing power over time.",
     features: [
       "Weekly cost-of-life report",
       "Saved scenario highlights",
@@ -80,7 +80,7 @@ export const proConversionCopy: Record<
   exportPrivateShare: {
     eyebrow: "Share and export",
     title: "Turn scenarios into clean private links and reports.",
-    body: "Pro is planned to help you package purchasing-power comparisons for yourself, your family, or your own planning notes.",
+    body: "Lifetime tools are planned to help you package purchasing-power comparisons for yourself, your family, or your own planning notes.",
     features: [
       "Private share links",
       "PDF/report exports",
@@ -94,7 +94,7 @@ export const proConversionCopy: Record<
   customCategoriesPresets: {
     eyebrow: "Personal setup",
     title: "Organize the costs that matter to your life.",
-    body: "Pro custom categories and assumption presets are planned for people tracking multiple recurring goals over time.",
+    body: "Custom categories and assumption presets are planned for people tracking multiple recurring goals over time.",
     features: [
       "Custom scenario categories",
       "Custom assumption presets",
@@ -108,10 +108,10 @@ export const proConversionCopy: Record<
   fullWatchlist: {
     eyebrow: "Full watchlist",
     title: "Track more than one real-life cost.",
-    body: "Free accounts get one saved scenario. Pro and Lifetime add a full watchlist that keeps cars, housing, care, tuition, and other goals in one place.",
+    body: "Free accounts get one saved scenario. Lifetime adds a full watchlist that keeps cars, housing, care, tuition, and other goals in one place.",
     features: [
-      "Unlimited saved scenarios",
-      "BTC movement impact across all saved goals",
+      "Save multiple goals, view the latest 100",
+      "BTC movement across your watchlist",
       "Compare today with the day you saved",
       "Daily snapshots and weekly reports",
     ],

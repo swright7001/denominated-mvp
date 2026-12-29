@@ -33,7 +33,7 @@ test("billing shows free account status and preserves access to past invoices", 
     const markup = renderToStaticMarkup(createElement(AccountBilling, {
       account: { planTier: "freeAccount", stripeCustomerId }, showFree: true,
     }));
-    assert.match(markup, /No active subscription/);
+    assert.match(markup, /on the free plan/);
     assert.equal(markup.includes("Open billing portal"), Boolean(stripeCustomerId));
   }
 });

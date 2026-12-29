@@ -49,6 +49,7 @@ export const reserveCheckout = mutation({
   },
   handler: async (ctx, args) => {
     assertWebhookSyncSecret(args.syncSecret);
+    if (args.planId !== "lifetime" || args.amount !== getCheckoutPlan("lifetime").amountCents) return null;
     const account = await ctx.db.get(args.accountId);
     if (!account || account.stripeCustomerId !== args.customerId ||
         account.stripeSubscriptionId !== args.subscriptionId ||

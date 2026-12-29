@@ -61,7 +61,7 @@ export const checkoutPlans: Record<CheckoutPlanId, CheckoutPlan> = {
     mode: "payment",
     tier: "lifetime",
     priceEnvVar: "STRIPE_LIFETIME_PRICE_ID",
-    amountCents: 8900,
+    amountCents: 500,
     metadata: {
       denominated_plan: "lifetime",
       billing_interval: "one_time",
@@ -70,40 +70,22 @@ export const checkoutPlans: Record<CheckoutPlanId, CheckoutPlan> = {
   },
 };
 
-export const foundingCode = "FOUNDING30";
-export const foundingDiscount = 3000;
-
 export function formatPlanPrice(cents: number) {
   return "$" + (cents / 100).toFixed(cents % 100 ? 2 : 0);
 }
 
-// The same UTC instant gates Pro and starts the Lifetime discount.
-export function paidLaunchWindow(
+export function hasPaidLaunchStarted(
   env: Record<string, string | undefined> = process.env,
   now = Date.now(),
 ) {
   const start = env.DENOMINATED_PAID_LAUNCH_AT ?? "";
   const begins = Date.parse(start);
-  const ends = begins + 7 * 24 * 60 * 60 * 1000;
   const valid = /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ$/.test(start) &&
     Number.isFinite(begins) && new Date(begins).toISOString() === start.replace("Z", ".000Z");
-  if (!valid || now < begins) return null;
-  return { ends: now < ends ? ends : null };
+  return valid && now >= begins;
 }
 
-export function lifetimeOffer(
-  env: Record<string, string | undefined> = process.env,
-  now = Date.now(),
-) {
-  const normal = checkoutPlans.lifetime.amountCents;
-  const window = paidLaunchWindow(env, now);
-  if (!isPaidCheckoutEnabled(env) || !window) {
-    return { amount: normal, available: false, ends: null };
-  }
-  if (!window.ends) return { amount: normal, available: true, ends: null };
-  return { amount: normal - foundingDiscount, available: true, ends: window.ends };
-}
-
+// Retired plans are still recognized for signed historical Stripe events.
 export function parseCheckoutPlanId(value: unknown): CheckoutPlanId | null {
   if (
     value === "proMonthly" ||
@@ -128,14 +110,11 @@ export function checkoutAuthPath(action: "sign-in" | "sign-up", id: CheckoutPlan
 }
 
 export function checkoutSelection(plan: unknown, quote: unknown) {
-  const id = parseCheckoutPlanId(plan);
-  if (!id || typeof quote !== "string") return null;
-  const price = checkoutPlans[id].amountCents;
-  if (quote === String(price)) return { id, amount: price };
-  if (id === "lifetime" && quote === String(price - foundingDiscount)) {
-    return { id, amount: price - foundingDiscount };
-  }
-  return null;
+  if (plan !== "lifetime" || typeof quote !== "string") return null;
+  const amount = checkoutPlans.lifetime.amountCents;
+  return quote === String(amount) || quote === "5900" || quote === "8900"
+    ? { id: checkoutPlans.lifetime.id, amount: Number(quote) }
+    : null;
 }
 
 // Other endpoints on this Stripe account interpret client_reference_id as a
@@ -165,7 +144,13 @@ export function matchCheckoutSession(
   const meta = session.metadata;
   const id = parseCheckoutPlanId(meta?.checkout_plan_id);
   if (!id || !meta?.convex_account_id || !meta.reservation_id) return null;
-  const plan = getCheckoutPlan(id);
+  const current = getCheckoutPlan(id);
+  const historical = id === "lifetime" && meta.stripe_price_id &&
+    meta.stripe_price_id !== getCheckoutPriceId(current, env) &&
+    meta.stripe_price_id === env.STRIPE_LEGACY_LIFETIME_PRICE_ID;
+  const plan = historical
+    ? { ...current, amountCents: 8900, priceEnvVar: "STRIPE_LEGACY_LIFETIME_PRICE_ID" }
+    : current;
   if (
     session.mode !== plan.mode || meta.entitlement_tier !== plan.tier ||
     meta.denominated_plan !== plan.metadata.denominated_plan ||

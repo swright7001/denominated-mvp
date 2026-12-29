@@ -9,6 +9,7 @@
  */
 
 import type * as accounts from "../accounts.js";
+import type * as activity from "../activity.js";
 import type * as billing from "../billing.js";
 import type * as crons from "../crons.js";
 import type * as emailDeliveries from "../emailDeliveries.js";
@@ -25,6 +26,7 @@ import type {
 
 declare const fullApi: ApiFromModules<{
   accounts: typeof accounts;
+  activity: typeof activity;
   billing: typeof billing;
   crons: typeof crons;
   emailDeliveries: typeof emailDeliveries;

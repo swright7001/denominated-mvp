@@ -43,7 +43,7 @@ Production readiness validates provider values, not only their presence:
   backup, migration, identity mapping, saved data counts, billing links and
   rollback before switching. Follow the [DEN-142 write freeze and delta
   check](./convex-cutover.md). Never just rename a deployment or swap URLs.
-- Stripe must use a live secret key, three matching USD prices and a separate
+- Stripe must use a live secret key, a matching $5 one-time USD Price and a separate
   live webhook at `https://getdenominated.com/api/webhooks/stripe`. Configure
   all [eleven events](./stripe-checkout-plan.md#webhook-events), including
   delayed success and subscription pause/resume. Verify each destination's
@@ -68,20 +68,17 @@ Production readiness validates provider values, not only their presence:
   public no-code portal link. Account-wide receipt fields are still shared.
   Stripe may display only its own policies in the hosted footer. Verify the
   Denominated links on the app's Billing page and the return from Stripe.
-- Confirm $2.99 monthly, $29 yearly and $89 Lifetime in USD. Configure
-  `DENOMINATED_PAID_LAUNCH_AT` in UTC to the second (YYYY-MM-DDTHH:mm:ssZ)
-  for the actual paid opening. Set `STRIPE_FOUNDING_PROMOTION_CODE_ID` to the
-  matching live FOUNDING30 ID with expiry exactly seven days later. Do not
-  reuse sandbox timestamps, credentials, coupons or price IDs. Test $59 at
-  opening, $89 after expiry, and a stale quote in the sandbox.
-  All new production purchases wait for the scheduled opening. During
-  launch week they require a promotion ID, not the code text or coupon ID.
-  Only Lifetime checkout verifies the promotion with Stripe. Verify the
-  actual live offer separately; environment checks alone cannot prove it.
+- Confirm `STRIPE_LIFETIME_PRICE_ID` is a new, one-time $5 USD Price.
+  No launch discount or recurring checkouts. Verify in sandbox first.
+  Set `DENOMINATED_PAID_LAUNCH_AT` in UTC (YYYY-MM-DDTHH:mm:ssZ) for the
+  actual opening. Do not reuse sandbox credentials, price IDs or timestamps.
+  Preserve historical Pro price mappings and use `STRIPE_LEGACY_LIFETIME_PRICE_ID`
+  for any earlier $89 Price including $59 discounted sales. Reconcile outstanding
+  sessions before switching. Previously tested amounts do not validate $5.
   Stopping sales does not stop webhook fulfillment or the Billing Portal
   on the approved target. Recheck both before and after a pause.
 - Use `Denominated <reports@reports.getdenominated.com>` as the verified
-  reporting sender and check all three price IDs are distinct.
+  reporting sender and check the new Price is distinct from any historical IDs.
 - The canonical app, Convex, Clerk issuer, and support URLs must be public HTTPS
   URLs.
 - The legal effective date must be a real `YYYY-MM-DD` date, and the support

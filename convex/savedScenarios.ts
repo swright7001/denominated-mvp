@@ -103,7 +103,7 @@ export const save = mutation({
         .take(1);
 
       if (existingSavedScenarios.length >= 1) {
-        throw new Error("Upgrade to Pro to save more than one scenario.");
+        throw new Error("Upgrade to Lifetime to save more than one scenario.");
       }
     }
 
@@ -237,7 +237,7 @@ export function getSavedScenarioImportDecision(
   ) {
     return {
       allowed: false,
-      reason: "Upgrade to Pro to import more than one saved scenario.",
+      reason: "Upgrade to Lifetime to import more than one saved scenario.",
     };
   }
 

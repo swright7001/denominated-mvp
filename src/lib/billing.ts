@@ -1,6 +1,6 @@
 import type Stripe from "stripe";
 import { isValidEmail, normalizeEmail } from "./account";
-import { foundingDiscount, matchCheckoutSession } from "./checkout";
+import { matchCheckoutSession } from "./checkout";
 import type { PlanTier } from "./entitlements";
 import { cancelsAtPeriodEnd, subscriptionPeriodEnd } from "./stripe-renewal";
 
@@ -157,8 +157,6 @@ export function getMissingBillingPersistenceEnvVars(
     ...getMissingBillingEnvVars(env),
     "NEXT_PUBLIC_CONVEX_URL",
     stripeWebhookSyncSecretEnvVar,
-    "STRIPE_PRO_MONTHLY_PRICE_ID",
-    "STRIPE_PRO_ANNUAL_PRICE_ID",
     "STRIPE_LIFETIME_PRICE_ID",
   ].filter((key) => !env[key]);
 }
@@ -310,7 +308,7 @@ export async function resolveStripeBillingSnapshot(
       !session.metadata?.reservation_id || session.currency !== "usd" ||
       session.amount_subtotal !== plan.amountCents ||
       (expected !== plan.amountCents &&
-        !(plan.mode === "payment" && expected === plan.amountCents - foundingDiscount)) ||
+        !(plan.priceEnvVar === "STRIPE_LEGACY_LIFETIME_PRICE_ID" && expected === 5900)) ||
       session.total_details?.amount_discount !== plan.amountCents - expected
     ) throw new Error("Stripe checkout amount mismatch");
     if (plan.mode === "payment") {

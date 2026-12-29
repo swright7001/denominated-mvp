@@ -127,11 +127,11 @@ export function createScenarioSaveHandler(
           ? error.message
           : "Saved scenario sync failed. Please try again.";
 
-      if (message.includes("Upgrade to Pro")) {
+      if (/Upgrade to (Pro|Lifetime)/.test(message)) {
         return failure({
           code: "SAVE_LIMIT_REACHED",
           error:
-            "Free accounts can save one scenario. Upgrade to Pro for a full watchlist.",
+            "Free accounts can save one scenario. Upgrade to Lifetime for a full watchlist.",
           phase: "storage",
           status: 403,
           log,

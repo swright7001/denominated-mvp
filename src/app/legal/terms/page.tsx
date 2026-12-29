@@ -55,7 +55,7 @@ export default function TermsPage() {
           },
           {
             title: "Accounts And Paid Features",
-            body: `${PAID_FEATURES_CAVEAT} You are responsible for maintaining access to your account and for activity performed through it. Subscription pricing and renewal intervals are shown before checkout.`,
+            body: `${PAID_FEATURES_CAVEAT} You are responsible for maintaining access to your account and for activity performed through it. Lifetime is a single purchase with no automatic renewal. The total is shown before payment.`,
           },
           {
             title: "Acceptable Use",

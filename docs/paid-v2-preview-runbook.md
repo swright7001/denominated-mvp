@@ -43,9 +43,9 @@ comes from and what shape it should have.
 | --- | --- |
 | Clerk auth | `NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY`, `CLERK_SECRET_KEY`, `CLERK_JWT_ISSUER_DOMAIN` |
 | Convex storage | `CONVEX_DEPLOYMENT`, `NEXT_PUBLIC_CONVEX_URL` |
-| Stripe checkout | `STRIPE_SECRET_KEY`, `STRIPE_PRO_MONTHLY_PRICE_ID`, `STRIPE_PRO_ANNUAL_PRICE_ID`, `STRIPE_LIFETIME_PRICE_ID` |
+| Stripe checkout | `STRIPE_SECRET_KEY`, `STRIPE_LIFETIME_PRICE_ID` |
 | Stripe portal | `STRIPE_BILLING_PORTAL_CONFIGURATION_ID` (non-default sandbox configuration) |
-| Offer rehearsal | `DENOMINATED_PAID_LAUNCH_AT`, `STRIPE_FOUNDING_PROMOTION_CODE_ID` |
+| Opening rehearsal | `DENOMINATED_PAID_LAUNCH_AT` |
 | Stripe webhooks | `STRIPE_WEBHOOK_SECRET`, `DENOMINATED_STRIPE_WEBHOOK_SYNC_SECRET` |
 | Sandbox tax | `DENOMINATED_STRIPE_AUTOMATIC_TAX_ENABLED=true` |
 | Email delivery rehearsal (not Netlify QA) | `RESEND_API_KEY`, `DENOMINATED_EMAIL_FROM` |
@@ -82,11 +82,8 @@ prices, and webhook secrets until the paid launch is approved.
 3. Set `CLERK_JWT_ISSUER_DOMAIN` to the Clerk issuer used by that JWT template.
 4. Configure Convex env vars, including
    `DENOMINATED_STRIPE_WEBHOOK_SYNC_SECRET` with the same value used by the QA site.
-5. Create Stripe test-mode products/prices:
-   - Denominated Pro monthly
-   - Denominated Pro annual
-   - Denominated Lifetime
-6. Add the three Stripe test price IDs and the Denominated sandbox portal
+5. Create a $5 USD one-time Denominated Lifetime test Price, no promotions.
+6. Add the new test Price ID and the Denominated sandbox portal
    configuration ID to the Preview site. Confirm returned sessions use this
    configuration, not just a default that happens to work.
 7. Create a Stripe test webhook endpoint pointed at the Preview deployment:
@@ -139,35 +136,20 @@ Use a fresh test user and Stripe test card data.
    limit without blocking the free calculator.
 10. Enable `DENOMINATED_ENABLE_PAID_CHECKOUT=true` only for the Preview branch.
 11. Redeploy or rebuild Preview so the flag is active.
-12. From signed-out `/plans`, choose a plan, test the sign-in and new-account
-    links and verify return to the selected plan. Review the current amount;
-    returning alone must not create a payment session. Start Pro monthly.
-13. Complete checkout with a Stripe test card.
-14. Confirm the Stripe webhook updates Convex billing state.
-15. Confirm `/account`, `/dashboard`, `/watchlist`, and gated surfaces resolve
-    Pro from persisted Convex billing state.
-16. Open the authenticated billing portal from `/billing`.
-17. Cancel the subscription in the portal.
-18. Confirm cancellation webhook state is reflected without blocking the free
-    calculator.
-19. Trigger a failed-payment subscription state in Stripe test mode.
-20. Confirm the app handles the billing issue without trading language or hard
-    blocking the free calculator.
-21. Complete Lifetime checkout with a separate test user.
-22. Confirm Lifetime grants access from persisted Convex billing state.
-23. Confirm Lifetime continues to win over subscription cancellation or failed
-    payment changes.
-24. Repeat with annual Pro. Check the correct amount, interval, tax behavior,
-    billing address and return URL for each plan using new verified accounts.
-25. Test delayed success and failure. An unpaid completion, standalone invoice
-    or redirect cannot grant access. Replay a delivered event after a later
-    downgrade and confirm the downgrade persists.
-26. On a linked Pro test customer, confirm an abandoned Lifetime upgrade
-    leaves renewal untouched. On settlement, verify Lifetime access and
-    cancellation at period end without a refund. Verify past-due users
-    recover via Billing without a second subscription. Confirm the
-    [launch offer](./paid-v2-provider-setup-worksheet.md#product-denominated-lifetime)
-    applies only to Lifetime and matches the quoted amount.
+12. Choose Lifetime signed out, check sign-in and signup return to the current
+    quote without creating a session. Reject old monthly/annual IDs and old
+    $89/$59 quotes. A prior discounted sandbox receipt is not $5 evidence.
+13. Complete the $5 checkout with a test card. Verify currency, amount, tax
+    behavior, billing address, return URL and no subscription or coupon.
+14. Verify a signed webhook persists Lifetime to Convex exactly once; sign back
+    in and check the account, watchlist comparison, dashboard and billing portal.
+    Check repeat checkout is blocked and a free user still has one saved goal.
+15. Verify delayed payment and failure, duplicate delivery and refunds.
+    An unpaid completion, standalone invoice or redirect cannot grant access.
+16. Where historical Pro accounts exist, retain their price IDs for replay and
+    verify cancellation, failed-payment and portal handling. An abandoned
+    upgrade must not affect renewal. Settled upgrades must preserve Lifetime
+    and end renewal only on the linked subscription at period end.
 
 ## Production Promotion Gate
 
@@ -175,7 +157,7 @@ Only merge/promote the paid PR after:
 
 - Preview auth is verified.
 - Preview Convex saved scenario storage is verified.
-- Preview Stripe checkout is verified for Pro and Lifetime.
+- Preview Stripe checkout is verified for $5 Lifetime only.
 - Preview Stripe webhooks persist billing snapshots.
 - Billing portal opens only for the authenticated Stripe customer.
 - Cancellation and failed-payment flows are verified.

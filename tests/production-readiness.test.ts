@@ -197,23 +197,18 @@ test("Production checkout fails closed while Preview checkout stays testable", (
   );
 });
 
-test("production checkout waits for opening and requires the promotion for exactly 168 hours", () => {
+test("Lifetime waits for opening without requiring subscriptions or a coupon", () => {
   const start = "2027-03-10T16:00:00Z";
   const t = Date.parse(start);
-  const end = t + 168 * 3_600_000;
   const env = {
     ...productionProviders, ...paidLaunchDecisionEnv,
     VERCEL_ENV: "production", DENOMINATED_PAID_LAUNCH_AT: start,
-    STRIPE_FOUNDING_PROMOTION_CODE_ID: "promo_Fixture123",
+    STRIPE_PRO_MONTHLY_PRICE_ID: undefined,
+    STRIPE_PRO_ANNUAL_PRICE_ID: undefined,
   };
   assert.equal(isPaidLaunchReady(env, t - 1), false);
   assert.equal(isPaidLaunchReady(env, t), true);
-  for (const value of [undefined, "FOUNDING30", "promo_", "coupon_not_promo"]) {
-    const missing = { ...env, STRIPE_FOUNDING_PROMOTION_CODE_ID: value };
-    assert.equal(isPaidLaunchReady(missing, t), false);
-    assert.equal(isPaidLaunchReady(missing, end - 1), false);
-    assert.equal(isPaidLaunchReady(missing, end), true);
-  }
+  assert.equal(isPaidLaunchReady({ ...env, STRIPE_LIFETIME_PRICE_ID: undefined }, t), false);
   assert.equal(isPaidLaunchReady({ ...env, DENOMINATED_PAID_LAUNCH_AT: "2027-02-31T16:00:00Z" }, t), false);
 });
 
@@ -235,7 +230,7 @@ test("production billing requires the approved data target even with a productio
     { STRIPE_BILLING_PORTAL_CONFIGURATION_ID: "default" },
     { DENOMINATED_PAID_LAUNCH_AT: undefined },
     { DENOMINATED_EMAIL_FROM: "reports@other.example" },
-    { STRIPE_PRO_MONTHLY_PRICE_ID: env.STRIPE_PRO_ANNUAL_PRICE_ID },
+    { STRIPE_LIFETIME_PRICE_ID: env.STRIPE_PRO_ANNUAL_PRICE_ID },
   ]) {
     assert.equal(shouldBlockProductionPaidCheckout({ ...env, ...badSale }), true);
     assert.equal(billingTargetMatches({ ...env, ...badSale }), true);
@@ -250,7 +245,7 @@ test("paid preview readiness keeps checkout disabled until verification starts",
     (check) => check.id === "paid-checkout-flag",
   );
   const previewCheckoutCheck = checks.find(
-    (check) => check.id === "preview-pro-checkout",
+    (check) => check.id === "preview-lifetime-checkout",
   );
 
   assert.equal(checkoutFlagCheck?.status, "ready");
@@ -320,7 +315,7 @@ test("paid preview readiness summary separates missing providers from manual E2E
   );
   assert.ok(
     summary.manualVerificationGroups.some(
-      (group) => group.id === "preview-pro-checkout",
+      (group) => group.id === "preview-lifetime-checkout",
     ),
   );
 });

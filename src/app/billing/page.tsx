@@ -35,8 +35,7 @@ export default function BillingPage() {
               Manage your plan
             </h1>
             <p className="mt-5 max-w-2xl text-lg leading-8 text-[var(--text-muted)]">
-              You can review your invoices, update your payment method or
-              cancel a Pro subscription through Stripe.
+              Review your payment history and billing details through Stripe. Lifetime is a one-time payment.
             </p>
             <Link className="mt-5 inline-block text-[var(--accent-text)] underline" href="/plans">
               Compare plans

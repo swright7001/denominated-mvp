@@ -18,12 +18,13 @@ Use only the isolated paid Preview environment for `codex/paid-launch-finalize`.
 | `CONVEX_DEPLOYMENT` | Convex dashboard or CLI | deployment name | Needed by Convex tooling/deploys. |
 | `NEXT_PUBLIC_CONVEX_URL` | Convex dashboard | `https://...convex.cloud` | Public Convex URL used by the browser client. |
 | `STRIPE_SECRET_KEY` | Stripe test mode | `sk_test_...` | Use test mode only for Preview. |
-| `STRIPE_PRO_MONTHLY_PRICE_ID` | Stripe test mode Price | `price_...` | Recurring monthly Pro price. |
-| `STRIPE_PRO_ANNUAL_PRICE_ID` | Stripe test mode Price | `price_...` | Recurring annual Pro price. |
-| `STRIPE_LIFETIME_PRICE_ID` | Stripe test mode Price | `price_...` | One-time Lifetime price. |
+| `STRIPE_PRO_MONTHLY_PRICE_ID` | Stripe test mode Price | `price_...` | Historical monthly fulfillment only, if applicable. |
+| `STRIPE_PRO_ANNUAL_PRICE_ID` | Stripe test mode Price | `price_...` | Historical annual fulfillment only, if applicable. |
+| `STRIPE_LIFETIME_PRICE_ID` | Stripe test mode Price | `price_...` | New $5 USD one-time Lifetime price. |
+| `STRIPE_LEGACY_LIFETIME_PRICE_ID` | Original test Price | `price_...` | Historical $89 / discounted $59 fulfillment only, if applicable. |
 | `STRIPE_WEBHOOK_SECRET` | Stripe webhook endpoint | `whsec_...` | Signing secret for the Preview webhook endpoint. |
 | `STRIPE_BILLING_PORTAL_CONFIGURATION_ID` | Denominated test portal | `bpc_...` | Dedicated, active, non-default configuration in the same sandbox. |
-| `DENOMINATED_STRIPE_AUTOMATIC_TAX_ENABLED` | Sandbox tax verification | `true` | Test location collection on all three plans. |
+| `DENOMINATED_STRIPE_AUTOMATIC_TAX_ENABLED` | Sandbox tax verification | `true` | Test location collection on Lifetime. |
 | `DENOMINATED_STRIPE_WEBHOOK_SYNC_SECRET` | Generate locally | random secret string | Same exact value must also be set in Convex. |
 | `RESEND_API_KEY` | Resend dashboard | `re_...` | Required before paid/account email flows are launch-ready. |
 | `DENOMINATED_EMAIL_FROM` | Resend verified sender | `Denominated <reports@domain>` | Preview may use `onboarding@resend.dev`; Production may not. |
@@ -59,26 +60,12 @@ Never use default CLI targets, put credentials in commands, or reuse live keys.
 
 Create test-mode products and prices only.
 
-### Product: Denominated Pro
-
-- Monthly recurring price: `$2.99/month`
-- Annual recurring price: `$29/year`
-
-Recommended price metadata:
-
-| Key | Monthly value | Annual value |
-| --- | --- | --- |
-| `denominated_plan` | `pro` | `pro` |
-| `billing_interval` | `month` | `year` |
-| `entitlement_tier` | `pro` | `pro` |
-
 ### Product: Denominated Lifetime
 
-- One-time price: `$89`, $59 during the test offer
-- Use a once-only $30 USD off coupon restricted to the Lifetime product.
-  Create a FOUNDING30 promotion code, unrestricted by customer, with an
-  expiry exactly 168 hours after the sandbox `DENOMINATED_PAID_LAUNCH_AT`
-  UTC timestamp. Set `STRIPE_FOUNDING_PROMOTION_CODE_ID` to its promo ID.
+- Use a new one-time USD Price of 500 cents. No coupon, promotion or renewal.
+- Set `DENOMINATED_PAID_LAUNCH_AT` to a sandbox UTC opening (YYYY-MM-DDTHH:mm:ssZ).
+- Keep historical price IDs only for legacy billing events. Do not change existing
+  purchases or cancel subscriptions. Test that stale links cannot start a sale.
 
 Recommended price metadata:
 

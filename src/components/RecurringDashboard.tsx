@@ -706,13 +706,13 @@ function EmailPreferencesPanel({
               <input type="checkbox" className="mt-1" checked={subscribed} disabled={saving}
                 onChange={(event) => { const enabled = event.target.checked; void savePreference(() => onSubscribe(enabled)); }} />
               <span>Send me the weekly purchasing-power email automatically on Mondays.
-                <span className="block text-[var(--text-muted)]">You can turn this off here at any time. Delivery uses your verified account email and requires Pro or Lifetime access.</span>
+                <span className="block text-[var(--text-muted)]">You can turn this off here at any time. Delivery uses your verified account email and requires paid access.</span>
               </span>
             </label>
           ) : null}
           <p className="font-medium text-[var(--text-primary)]">Send this week&apos;s report</p>
           <p className="mt-1 text-sm leading-6 text-[var(--text-muted)]">
-            Pro and Lifetime accounts can request one purchasing-power report
+            Paid accounts can request one purchasing-power report
             per week.
           </p>
           <button

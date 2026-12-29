@@ -1,3 +1,7 @@
+import { fetchMutation } from "convex/nextjs";
+import { api } from "../../../../../convex/_generated/api";
+import { isConvexConfigured } from "@/lib/convex";
+import { browserId } from "@/lib/activity";
 import { NextResponse } from "next/server";
 import { buildProductAnalyticsEvent } from "@/lib/product-analytics";
 
@@ -27,13 +31,45 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: "Invalid event." }, { status: 400 });
   }
 
+  if (request.headers.get("dnt") === "1" || request.headers.get("sec-gpc") === "1") {
+    return new Response(null, { status: 204 });
+  }
+
+  if (input && typeof input === "object" && "event" in input && input.event === "presence") {
+    if (!("id" in input) || typeof input.id !== "string" || !browserId.test(input.id)) {
+      return NextResponse.json({ error: "Invalid event." }, { status: 400 });
+    }
+    await record({ event: "presence", browser: input.id });
+    return new Response(null, { status: 204 });
+  }
+
   const event = buildProductAnalyticsEvent(input);
   if (!event) {
     return NextResponse.json({ error: "Invalid event." }, { status: 400 });
   }
 
   console.info(JSON.stringify(event));
+  if (event.event === "calculator_used") {
+    await record({ event: event.event, preset: event.preset });
+  } else if (event.event === "preset_opened" || event.event === "result_copied") {
+    await record({ event: event.event });
+  }
   return new Response(null, { status: 204 });
+}
+
+async function record(input:
+  | { event: "presence"; browser: string }
+  | { event: "calculator_used"; preset?: string }
+  | { event: "preset_opened" | "result_copied" }
+) {
+  const secret = process.env.DENOMINATED_ACTIVITY_WRITE_SECRET;
+  if (process.env.NEXT_PUBLIC_ACTIVITY_ENABLED !== "true" || !isConvexConfigured() ||
+      !secret || secret.length < 32) return;
+  try {
+    await fetchMutation(api.activity.record, { ...input, secret });
+  } catch {
+    console.warn("Site activity unavailable");
+  }
 }
 
 function isSameOriginRequest(request: Request) {
