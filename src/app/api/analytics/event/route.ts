@@ -1,5 +1,6 @@
 import { fetchMutation } from "convex/nextjs";
-import { api } from "../../../../../convex/_generated/api";
+import { api } from "../../../../../activity-runtime/convex/_generated/api";
+import { activityTarget } from "@/lib/activity-target";
 import { isConvexConfigured } from "@/lib/convex";
 import { browserId } from "@/lib/activity";
 import { NextResponse } from "next/server";
@@ -39,7 +40,7 @@ export async function POST(request: Request) {
     if (!("id" in input) || typeof input.id !== "string" || !browserId.test(input.id)) {
       return NextResponse.json({ error: "Invalid event." }, { status: 400 });
     }
-    await record({ event: "presence", browser: input.id });
+    await record(request, { event: "presence", browser: input.id });
     return new Response(null, { status: 204 });
   }
 
@@ -50,23 +51,24 @@ export async function POST(request: Request) {
 
   console.info(JSON.stringify(event));
   if (event.event === "calculator_used") {
-    await record({ event: event.event, preset: event.preset });
+    await record(request, { event: event.event, preset: event.preset });
   } else if (event.event === "preset_opened" || event.event === "result_copied") {
-    await record({ event: event.event });
+    await record(request, { event: event.event });
   }
   return new Response(null, { status: 204 });
 }
 
-async function record(input:
+async function record(request: Request, input:
   | { event: "presence"; browser: string }
   | { event: "calculator_used"; preset?: string }
   | { event: "preset_opened" | "result_copied" }
 ) {
   const secret = process.env.DENOMINATED_ACTIVITY_WRITE_SECRET;
-  if (process.env.NEXT_PUBLIC_ACTIVITY_ENABLED !== "true" || !isConvexConfigured() ||
+  const url = activityTarget(request.url);
+  if (!url || process.env.NEXT_PUBLIC_ACTIVITY_ENABLED !== "true" || !isConvexConfigured() ||
       !secret || secret.length < 32) return;
   try {
-    await fetchMutation(api.activity.record, { ...input, secret });
+    await fetchMutation(api.activity.record, { ...input, secret }, { url });
   } catch {
     console.warn("Site activity unavailable");
   }

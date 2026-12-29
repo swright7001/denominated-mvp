@@ -19,6 +19,7 @@ export function previewTargetErrors(env: Env = process.env, client: Env = builtC
   const deployment = /^(?:dev|preview):([a-z0-9-]+)$/.exec(env.CONVEX_DEPLOYMENT ?? "")?.[1];
   const errors: string[] = [];
   if (!deployment || deployment === "strong-sandpiper-314" || deployment === "handsome-tortoise-483" ||
+      deployment === "quirky-pony-428" ||
       env.NEXT_PUBLIC_CONVEX_URL !== `https://${deployment}.convex.cloud` ||
       client.NEXT_PUBLIC_CONVEX_URL !== env.NEXT_PUBLIC_CONVEX_URL) {
     errors.push("CONVEX_DEPLOYMENT", "NEXT_PUBLIC_CONVEX_URL");
