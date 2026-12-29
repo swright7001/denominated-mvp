@@ -2,7 +2,7 @@ import { PriceBenchmark } from "@/components/PriceBenchmark";
 import Link from "next/link";
 import { ArrowLeft, ArrowRight } from "lucide-react";
 import { AssumptionsPanel } from "@/components/AssumptionsPanel";
-import { BTCComparisonChart } from "@/components/BTCComparisonChart";
+import { ExampleCostChart } from "@/components/ExampleCostChart";
 import { BTCPriceStatus } from "@/components/BTCPriceStatus";
 import { Layout } from "@/components/Layout";
 import { ShareableResultCard } from "@/components/ShareableResultCard";
@@ -132,7 +132,7 @@ export async function ScenarioDetailPage({
       </section>
 
       <section className="container min-w-0 pb-12">
-        <BTCComparisonChart scenario={liveScenario} result={result} />
+        <ExampleCostChart scenario={liveScenario} result={result} />
       </section>
 
       {landingContent && (
