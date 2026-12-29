@@ -24,11 +24,16 @@ export const denominatedCheckout = {
   },
 } satisfies Pick<Stripe.Checkout.SessionCreateParams, "branding_settings" | "custom_text">;
 
+export function isLiveStripeKey(value: string | undefined) {
+  return Boolean(value && /^(?:rk|sk)_live_[a-zA-Z0-9_]+$/.test(value));
+}
+
 export function stripeKeyMatchesEnvironment(
   env: Record<string, string | undefined> = process.env,
 ) {
-  const prefix = deploymentStage(env) === "production" ? "sk_live_" : "sk_test_";
-  return Boolean(env.STRIPE_SECRET_KEY?.startsWith(prefix));
+  return deploymentStage(env) === "production"
+    ? isLiveStripeKey(env.STRIPE_SECRET_KEY)
+    : Boolean(env.STRIPE_SECRET_KEY?.startsWith("sk_test_"));
 }
 
 export function createStripeClient(secretKey: string) {

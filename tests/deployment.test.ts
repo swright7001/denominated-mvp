@@ -97,6 +97,7 @@ test("Netlify drafts and misconfigured targets cannot inherit live Stripe access
     const env = { ...live, ...invalid };
     assert.equal(deploymentStage(env), "preview");
     assert.equal(stripeKeyMatchesEnvironment(env), false);
+    assert.equal(stripeKeyMatchesEnvironment({ ...env, STRIPE_SECRET_KEY: "rk_live_fixture" }), false);
     assert.equal(billingTargetMatches(env), false);
   }
 });
@@ -104,6 +105,7 @@ test("Netlify drafts and misconfigured targets cannot inherit live Stripe access
 test("Netlify live keeps readiness gates, hides diagnostics and pins the billing return", async () => {
   assert.equal(deploymentStage(live), "production");
   assert.equal(stripeKeyMatchesEnvironment(live), true);
+  assert.equal(stripeKeyMatchesEnvironment({ ...live, STRIPE_SECRET_KEY: "rk_live_fixture" }), true);
   assert.equal(shouldBlockProductionPaidCheckout(live), true);
   const path = netlify.URL + "/api/checkout/stripe";
   assert.equal(billingOrigin(path, live), live.URL);

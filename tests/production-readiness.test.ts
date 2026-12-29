@@ -86,6 +86,17 @@ test("paid launch readiness passes environment checks when providers are configu
   assert.equal(isPaidLaunchReady(env), true);
 });
 
+test("a restricted Stripe key is valid only for live Stripe, not Clerk or Preview", () => {
+  const env = { ...productionProviders, ...paidLaunchDecisionEnv, STRIPE_SECRET_KEY: "rk_live_fixture" };
+  assert.equal(isPaidLaunchReady(env), true);
+  assert.deepEqual(getMissingPaidLaunchEnvVars({ ...env, CLERK_SECRET_KEY: "rk_live_fixture" }), ["CLERK_SECRET_KEY"]);
+  for (const key of ["rk_test_fixture", "pk_live_fixture", "rk_live_", "rk_live_bad value"]) {
+    assert.deepEqual(getMissingPaidLaunchEnvVars({ ...env, STRIPE_SECRET_KEY: key }), ["STRIPE_SECRET_KEY"]);
+  }
+  const preview = getPaidPreviewReadinessSummary({ ...previewTarget, STRIPE_SECRET_KEY: env.STRIPE_SECRET_KEY });
+  assert.ok(preview.missingProviderGroups.some(group => group.missingEnvVars.includes("STRIPE_SECRET_KEY")));
+});
+
 test("paid production readiness rejects development and test provider values", () => {
   const env = {
     NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY: "pk_test_123",

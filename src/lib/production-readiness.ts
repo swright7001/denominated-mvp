@@ -3,6 +3,7 @@ import { billingPortalConfiguration } from "./billing";
 import { previewTargetErrors } from "./convex";
 import { deploymentStage, isNetlifyPreview } from "./deployment";
 import { absoluteUrl, siteConfig } from "./site";
+import { isLiveStripeKey } from "./stripe";
 import { getSupportContact } from "./support";
 
 export type ReadinessStatus = "ready" | "missing" | "manual";
@@ -262,7 +263,7 @@ function isValidProductionProviderValue(key: string, value: string, env: Env) {
     case "NEXT_PUBLIC_APP_URL":
       return value.replace(/\/$/, "") === siteConfig.url;
     case "STRIPE_SECRET_KEY":
-      return value.startsWith("sk_live_");
+      return isLiveStripeKey(value);
     case "STRIPE_LIFETIME_PRICE_ID":
       return value.startsWith("price_") && value !== env.STRIPE_LEGACY_LIFETIME_PRICE_ID && Object.values(checkoutPlans)
         .every(({ priceEnvVar }) => priceEnvVar === key || env[priceEnvVar]?.trim() !== value);

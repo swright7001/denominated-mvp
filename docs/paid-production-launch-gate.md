@@ -43,6 +43,12 @@ Production readiness validates provider values, not only their presence:
   backup, migration, identity mapping, saved data counts, billing links and
   rollback before switching. Follow the [DEN-142 write freeze and delta
   check](./convex-cutover.md). Never just rename a deployment or swap URLs.
+- Prefer a restricted live Stripe key (`rk_live_`) for Lifetime-only sales.
+  Allow Checkout Sessions and Customer Portal writes and Customers, Prices and
+  Subscriptions reads. No payouts, refunds or account administration. Verify
+  no active recurring customers need automatic cancellation before using
+  read-only Subscriptions; the legacy renewal handler requires write access.
+  The prefix check does not verify permissions. Keep live keys out of drafts.
 - Stripe must use a live secret key, a matching $5 one-time USD Price and a separate
   live webhook at `https://getdenominated.com/api/webhooks/stripe`. Configure
   all [eleven events](./stripe-checkout-plan.md#webhook-events), including
