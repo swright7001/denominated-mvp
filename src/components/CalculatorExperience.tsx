@@ -10,7 +10,7 @@ import { applyBTCPriceToScenarios } from "@/lib/live-scenarios";
 import { trackProductEvent } from "@/lib/product-analytics";
 import "./calculator.css";
 import { track } from "@vercel/analytics";
-import dynamic from "next/dynamic";
+import { DetailedCostChart } from "./DetailedCostChart";
 import { canRestoreDraft } from "@/lib/scenario-entry";
 import {
   parseScenarioSearchParams,
@@ -32,16 +32,7 @@ import { ResultCards } from "./ResultCards";
 import { SaveScenarioButton } from "./SaveScenarioButton";
 import { ScenarioForm } from "./ScenarioForm";
 import { ShareableResultCard } from "./ShareableResultCard";
-const BTCComparisonChart = dynamic(
-  () => import("./BTCComparisonChart").then((m) => m.BTCComparisonChart),
-  {
-    loading: () => (
-      <p role="status" className="grid h-96 place-items-center muted">
-        Loading chart. Your results are ready above.
-      </p>
-    ),
-  },
-);
+
 const draftKey = "denominated.calculatorDraft.v1";
 
 type CalculatorExperienceProps = {
@@ -385,7 +376,11 @@ export function CalculatorExperience({
             <div className="other-scenarios split">
               <span>Try another</span>
               {examples.slice(0, 4).map((a) => (
-                <Link key={a.slug} href={"/calculator?preset=" + a.slug}>
+                <Link
+                  key={a.slug}
+                  href={"/calculator?preset=" + a.slug}
+                  prefetch={false}
+                >
                   {a.itemName}
                 </Link>
               ))}
@@ -447,12 +442,7 @@ export function CalculatorExperience({
               <OpportunityCostCard scenario={scenario} result={result} />
               <AssumptionsPanel scenario={scenario} />
             </div>
-            <details className="my-7">
-              <summary className="mb-4 copper-text">
-                Detailed cost chart
-              </summary>
-              <BTCComparisonChart scenario={scenario} result={result} />
-            </details>
+            <DetailedCostChart scenario={scenario} result={result} />
             <section className="mb-10">
               <div className="split mb-5">
                 <h2 className="text-3xl">More scenarios</h2>

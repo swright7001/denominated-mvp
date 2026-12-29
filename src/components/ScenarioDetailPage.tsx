@@ -2,7 +2,7 @@ import { PriceBenchmark } from "@/components/PriceBenchmark";
 import Link from "next/link";
 import { ArrowLeft, ArrowRight } from "lucide-react";
 import { AssumptionsPanel } from "@/components/AssumptionsPanel";
-import { BTCComparisonChart } from "@/components/BTCComparisonChart";
+import { ExampleCostChart } from "@/components/ExampleCostChart";
 import { BTCPriceStatus } from "@/components/BTCPriceStatus";
 import { Layout } from "@/components/Layout";
 import { ShareableResultCard } from "@/components/ShareableResultCard";
@@ -70,6 +70,7 @@ export async function ScenarioDetailPage({
 
           <Link
             href={"/calculator?preset=" + scenario.slug}
+            prefetch={false}
             className="copper-button mt-7 inline-flex items-center gap-3 px-6 py-3"
           >
             Run this scenario <ArrowRight size={18} />
@@ -132,7 +133,7 @@ export async function ScenarioDetailPage({
       </section>
 
       <section className="container min-w-0 pb-12">
-        <BTCComparisonChart scenario={liveScenario} result={result} />
+        <ExampleCostChart scenario={liveScenario} result={result} />
       </section>
 
       {landingContent && (
@@ -171,6 +172,7 @@ export async function ScenarioDetailPage({
             </div>
             <Link
               href={buildScenarioCalculatorPath(liveScenario)}
+              prefetch={false}
               className="copper-button inline-flex min-h-12 items-center justify-center gap-2 rounded-lg px-5 py-3 font-medium"
             >
               Edit this scenario <ArrowRight size={18} />

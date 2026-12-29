@@ -111,6 +111,7 @@ export function Horizon({ price }: { price: BTCPriceResult }) {
           className="copper-button"
           analyticsEvent={{ event: "cta_clicked", cta: "hero_run_scenario" }}
           href={"/calculator?preset=" + item.slug + "&term=" + years}
+          prefetch={false}
         >
           Run a scenario <ArrowRight size={19} />
         </TrackedLink>
@@ -118,6 +119,7 @@ export function Horizon({ price }: { price: BTCPriceResult }) {
           className="custom"
           analyticsEvent={{ event: "cta_clicked", cta: "hero_run_scenario" }}
           href={"/calculator?preset=custom&term=" + years}
+          prefetch={false}
         >
           <Plus size={16} /> My own expense
         </TrackedLink>
@@ -138,6 +140,7 @@ export function Horizon({ price }: { price: BTCPriceResult }) {
             <TrackedLink
               key={slug}
               href={"/calculator?preset=" + slug}
+              prefetch={false}
               analyticsEvent={{ event: "preset_opened", surface: "home" }}
             >
               <Icon size={26} strokeWidth={1.6} />
