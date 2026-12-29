@@ -6,9 +6,11 @@ import {
 import {
   convertUsdReferencePrice,
   getFiatReferenceRates,
+  getSharedFiatReferenceRates,
   type FiatRateObservation,
   type FiatRateStatus,
 } from "./fiat-rates";
+import { sharePendingPriceRequest } from "./shared-price-request";
 
 const COINGECKO_SIMPLE_PRICE_URL =
   "https://api.coingecko.com/api/v3/simple/price";
@@ -67,27 +69,20 @@ export function getBTCPrice({
   return resolveBTCPrice(fetchCoinGeckoPayload(fetcher), options);
 }
 
-// Share a burst while leaving each caller at least 4s of the 4.5s deadline.
-const BTC_PRICE_JOIN_WINDOW_MS = 500;
-let pendingCoinGeckoRequest:
-  | { startedAt: number; payload: Promise<unknown> }
-  | undefined;
+const sharedCoinGeckoPayload = sharePendingPriceRequest(() =>
+  fetchCoinGeckoPayload(fetch),
+);
 
-export function getSharedBTCPrice(options: BTCPriceOptions = {}) {
-  const now = performance.now();
-  if (
-    !pendingCoinGeckoRequest ||
-    now - pendingCoinGeckoRequest.startedAt >= BTC_PRICE_JOIN_WINDOW_MS
-  ) {
-    const payload = fetchCoinGeckoPayload(fetch).finally(() => {
-      // An older request can settle after a newer one has started.
-      if (pendingCoinGeckoRequest?.payload === payload) {
-        pendingCoinGeckoRequest = undefined;
-      }
-    });
-    pendingCoinGeckoRequest = { startedAt: now, payload };
-  }
-  return resolveBTCPrice(pendingCoinGeckoRequest.payload, options);
+export function getSharedBTCPrice({
+  fetchedAt = new Date(),
+  currencyCode,
+  fiatRateFetcher = () => getSharedFiatReferenceRates(fetchedAt),
+}: BTCPriceOptions = {}) {
+  return resolveBTCPrice(sharedCoinGeckoPayload(), {
+    fetchedAt,
+    currencyCode,
+    fiatRateFetcher,
+  });
 }
 
 async function resolveBTCPrice(
