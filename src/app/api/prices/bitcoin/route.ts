@@ -3,7 +3,7 @@ import {
   BTC_PRICE_CDN_CACHE_CONTROL,
   BTC_PRICE_VERCEL_CDN_CACHE_CONTROL,
   buildBTCPriceLogEvent,
-  getBTCPrice,
+  getSharedBTCPrice,
 } from "@/lib/btc-price";
 import { normalizeCurrencyCode } from "@/lib/currency";
 
@@ -13,7 +13,7 @@ export async function GET(request: Request) {
   const currencyCode = normalizeCurrencyCode(
     new URL(request.url).searchParams.get("currency"),
   );
-  const price = await getBTCPrice({ currencyCode });
+  const price = await getSharedBTCPrice({ currencyCode });
   const logEvent = buildBTCPriceLogEvent(price);
 
   if (price.status === "fallback" || price.stale) {

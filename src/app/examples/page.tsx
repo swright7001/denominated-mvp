@@ -3,7 +3,7 @@ import { ExampleLibraryNav } from "@/components/ExampleLibraryNav";
 import { BTCPriceStatus } from "@/components/BTCPriceStatus";
 import { Layout } from "@/components/Layout";
 import { PresetScenarioGrid } from "@/components/PresetScenarioGrid";
-import { getBTCPrice } from "@/lib/btc-price";
+import { getSharedBTCPrice } from "@/lib/btc-price";
 import { applyBTCPriceToScenarios } from "@/lib/live-scenarios";
 import { scenarios } from "@/lib/scenarios";
 import { absoluteUrl } from "@/lib/site";
@@ -26,7 +26,7 @@ export const metadata: Metadata = {
 export const dynamic = "force-dynamic";
 
 export default async function ExamplesPage() {
-  const btcPrice = await getBTCPrice();
+  const btcPrice = await getSharedBTCPrice();
   const pricedScenarios = applyBTCPriceToScenarios(
     scenarios,
     btcPrice.price,

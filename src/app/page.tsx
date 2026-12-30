@@ -5,14 +5,14 @@ import { Layout } from "@/components/Layout";
 import { PresetScenarioGrid } from "@/components/PresetScenarioGrid";
 import { ProductWalkthrough } from "@/components/ProductWalkthrough";
 import { DISCLAIMER } from "@/components/Footer";
-import { getBTCPrice } from "@/lib/btc-price";
+import { getSharedBTCPrice } from "@/lib/btc-price";
 import { applyBTCPriceToScenarios } from "@/lib/live-scenarios";
 import { scenarios } from "@/lib/scenarios";
 
 export const dynamic = "force-dynamic";
 
 export default async function Home() {
-  const btcPrice = await getBTCPrice();
+  const btcPrice = await getSharedBTCPrice();
   const pricedScenarios = applyBTCPriceToScenarios(
     scenarios,
     btcPrice.priceUSD,
