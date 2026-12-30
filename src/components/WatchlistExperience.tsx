@@ -3,7 +3,7 @@
 import { useUser } from "@clerk/nextjs";
 import { useMutation, useQuery } from "convex/react";
 import Link from "next/link";
-import { useMemo, useState, useSyncExternalStore } from "react";
+import { memo, useCallback, useMemo, useState, useSyncExternalStore } from "react";
 import { ArrowRight, BookmarkPlus, Pencil, RotateCcw, Trash2 } from "lucide-react";
 import { AccountStorageBoundary } from "./AccountStorageBoundary";
 import { api } from "../../convex/_generated/api";
@@ -27,6 +27,7 @@ import {
 import { scenarioToSearchParams } from "@/lib/share-url";
 import type { SavedScenario } from "@/lib/types";
 import {
+  haveSameWatchlistValues,
   parseSavedScenarios,
   renameSavedScenario,
   removeSavedScenario,
@@ -68,24 +69,6 @@ function LocalWatchlistExperience() {
     ? savedScenarios
     : savedScenarios.slice(0, 1);
 
-  function deleteSavedScenario(id: string) {
-    const next = removeSavedScenario(savedScenarios, id);
-    window.localStorage.setItem(
-      WATCHLIST_STORAGE_KEY,
-      serializeSavedScenarios(next),
-    );
-    window.dispatchEvent(new Event(watchlistChangedEvent));
-  }
-
-  function renameScenario(id: string, itemName: string) {
-    const next = renameSavedScenario(savedScenarios, id, itemName);
-    window.localStorage.setItem(
-      WATCHLIST_STORAGE_KEY,
-      serializeSavedScenarios(next),
-    );
-    window.dispatchEvent(new Event(watchlistChangedEvent));
-  }
-
   return (
     <div className="container py-10">
       <div className="mb-8 grid gap-4 md:grid-cols-[1fr_auto] md:items-end">
@@ -120,15 +103,13 @@ function LocalWatchlistExperience() {
               <WatchlistCard
                 key={savedScenario.id}
                 savedScenario={savedScenario}
-              currentBTCPriceUSD={
-                btcPrices[normalizeCurrencyCode(savedScenario.scenario.currencyCode)]?.price ??
-                savedScenario.scenario.currentBTCPriceUSD
-              }
-              onDelete={() => deleteSavedScenario(savedScenario.id)}
-              onRename={(itemName) =>
-                renameScenario(savedScenario.id, itemName)
-              }
-            />
+                currentBTCPriceUSD={
+                  btcPrices[normalizeCurrencyCode(savedScenario.scenario.currencyCode)]?.price ??
+                  savedScenario.scenario.currentBTCPriceUSD
+                }
+                onDelete={deleteLocalScenario}
+                onRename={renameLocalScenario}
+              />
             ))}
           </div>
           {!hasProAccess ? (
@@ -176,16 +157,15 @@ function SignedInAccountWatchlistExperience() {
     ? savedScenarios
     : savedScenarios.slice(0, 1);
 
-  async function deleteSavedScenario(id: string) {
-    await removeSavedScenarioMutation({ id: id as Id<"savedScenarios"> });
-  }
-
-  async function renameScenario(id: string, itemName: string) {
-    await renameSavedScenarioMutation({
-      id: id as Id<"savedScenarios">,
-      itemName,
-    });
-  }
+  const deleteSavedScenario = useCallback(
+    (id: string) => removeSavedScenarioMutation({ id: id as Id<"savedScenarios"> }),
+    [removeSavedScenarioMutation],
+  );
+  const renameScenario = useCallback(
+    (id: string, itemName: string) =>
+      renameSavedScenarioMutation({ id: id as Id<"savedScenarios">, itemName }),
+    [renameSavedScenarioMutation],
+  );
 
   return (
     <div className="container py-10">
@@ -226,10 +206,8 @@ function SignedInAccountWatchlistExperience() {
                   btcPrices[normalizeCurrencyCode(savedScenario.scenario.currencyCode)]?.price ??
                   savedScenario.scenario.currentBTCPriceUSD
                 }
-                onDelete={() => deleteSavedScenario(savedScenario.id)}
-                onRename={(itemName) =>
-                  renameScenario(savedScenario.id, itemName)
-                }
+                onDelete={deleteSavedScenario}
+                onRename={renameScenario}
               />
             ))}
           </div>
@@ -286,6 +264,24 @@ function getServerWatchlistSnapshot() {
   return emptyWatchlist;
 }
 
+// Stable card handlers must read the latest list, including other tabs' edits.
+function deleteLocalScenario(id: string) {
+  saveLocalWatchlist(removeSavedScenario(getWatchlistSnapshot(), id));
+}
+
+function renameLocalScenario(id: string, itemName: string) {
+  saveLocalWatchlist(renameSavedScenario(getWatchlistSnapshot(), id, itemName));
+}
+
+function saveLocalWatchlist(next: SavedScenario[]) {
+  const raw = serializeSavedScenarios(next);
+  window.localStorage.setItem(WATCHLIST_STORAGE_KEY, raw);
+  // Publish the already normalized list only after the write succeeds.
+  cachedWatchlistRaw = raw;
+  cachedWatchlistSnapshot = next;
+  window.dispatchEvent(new Event(watchlistChangedEvent));
+}
+
 function subscribeToPlanTier(onStoreChange: () => void) {
   window.addEventListener("storage", onStoreChange);
 
@@ -300,7 +296,7 @@ function getServerPlanTierSnapshot(): PlanTier {
   return "noAccount";
 }
 
-function WatchlistCard({
+const WatchlistCard = memo(function WatchlistCard({
   savedScenario,
   currentBTCPriceUSD,
   onDelete,
@@ -308,8 +304,8 @@ function WatchlistCard({
 }: {
   savedScenario: SavedScenario;
   currentBTCPriceUSD: number;
-  onDelete: () => void;
-  onRename: (itemName: string) => void;
+  onDelete: (id: string) => void;
+  onRename: (id: string, itemName: string) => void;
 }) {
   const [isRenaming, setIsRenaming] = useState(false);
   const [draftName, setDraftName] = useState(savedScenario.scenario.itemName);
@@ -328,7 +324,7 @@ function WatchlistCard({
   const currencyCode = normalizeCurrencyCode(savedScenario.scenario.currencyCode);
 
   function submitRename() {
-    onRename(draftName);
+    onRename(savedScenario.id, draftName);
     setIsRenaming(false);
   }
 
@@ -384,7 +380,7 @@ function WatchlistCard({
             type="button"
             className="outline-button grid h-10 w-10 place-items-center rounded-md text-[var(--accent-text)] transition hover:bg-[var(--accent-surface)]"
             aria-label={`Delete ${savedScenario.scenario.itemName}`}
-            onClick={onDelete}
+            onClick={() => onDelete(savedScenario.id)}
           >
             <Trash2 size={18} />
           </button>
@@ -450,7 +446,12 @@ function WatchlistCard({
       </Link>
     </article>
   );
-}
+}, (previous, next) =>
+  previous.onDelete === next.onDelete &&
+  previous.onRename === next.onRename &&
+  previous.currentBTCPriceUSD === next.currentBTCPriceUSD &&
+  haveSameWatchlistValues(previous.savedScenario, next.savedScenario),
+);
 
 function WatchlistMetric({ label, value }: { label: string; value: string }) {
   return (

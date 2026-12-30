@@ -64,6 +64,26 @@ export function renameSavedScenario(
   );
 }
 
+// Storage reads and account updates can replace every object even when just
+// one card changed. Compare the values used by the card and its calculator link.
+export function haveSameWatchlistValues(a: SavedScenario, b: SavedScenario) {
+  return a === b || (
+    a.id === b.id &&
+    a.savedAt === b.savedAt &&
+    a.baselineCurrencyCode === b.baselineCurrencyCode &&
+    a.baselineBTCPriceUSD === b.baselineBTCPriceUSD &&
+    a.baselineItemCostBTC === b.baselineItemCostBTC &&
+    a.scenario.itemName === b.scenario.itemName &&
+    a.scenario.currencyCode === b.scenario.currencyCode &&
+    a.scenario.currentItemPriceUSD === b.scenario.currentItemPriceUSD &&
+    a.scenario.currentBTCPriceUSD === b.scenario.currentBTCPriceUSD &&
+    a.scenario.years === b.scenario.years &&
+    a.scenario.itemInflationRate === b.scenario.itemInflationRate &&
+    a.scenario.btcGrowthRate === b.scenario.btcGrowthRate &&
+    a.scenario.purchaseType === b.scenario.purchaseType
+  );
+}
+
 export function parseSavedScenarios(value: string | null): SavedScenario[] {
   if (!value) return [];
 
