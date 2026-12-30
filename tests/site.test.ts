@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { statSync } from "node:fs";
 import test from "node:test";
 import {
   absoluteUrl,
@@ -12,6 +13,14 @@ test("uses the production custom domain for public metadata URLs", () => {
     absoluteUrl("/calculator"),
     "https://getdenominated.com/calculator",
   );
+});
+
+test("the default social preview is at most a tenth the size of the original", () => {
+  const original = statSync("public/brand/logo.png");
+  const preview = statSync(`public${siteConfig.ogImage}`);
+
+  assert.ok(preview.isFile() && preview.size > 0);
+  assert.ok(preview.size <= original.size / 10);
 });
 
 test("resolveRequestAppOrigin uses configured app URL only for matching hosts", () => {
